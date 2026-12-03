@@ -1,7 +1,46 @@
 [project]
+# Distribution name is unchanged from the original scaffold on purpose: renaming
+# it would churn uv.lock for everyone mid-milestone. The *import* name is
+# `discussion_intelligence` (see [tool.hatch.build.targets.wheel]).
 name = "market-research-1b-discussion-intelligence-toolkit"
 version = "0.1.0"
+description = "Turn long asynchronous discussions into structured, evidence-linked insight reports."
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "convokit>=4.1.2",
+    # Imported directly by the package and by artifacts/, so declared directly
+    # rather than relied on as convokit's transitive dependencies.
+    "pydantic>=2.0",
+    "numpy>=1.26",
+    "pandas>=2.0",
+    "scikit-learn>=1.4",
 ]
+
+[project.optional-dependencies]
+# Heavy, stage-specific dependencies stay optional so a plain install remains
+# small enough for a student laptop. Install only what the stages you run need.
+embeddings = ["sentence-transformers>=3.0"]
+transformers = ["torch>=2.2", "transformers>=4.40"]
+all = [
+    "sentence-transformers>=3.0",
+    "torch>=2.2",
+    "transformers>=4.40",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/discussion_intelligence"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# `artifacts/` is a PYTHONPATH directory, not a package: its modules import each
+# other by bare name. `src/` holds the real package. Both are needed until the
+# artifacts modules are relocated — see src/discussion_intelligence/_compat.py.
+pythonpath = ["src", "artifacts"]
