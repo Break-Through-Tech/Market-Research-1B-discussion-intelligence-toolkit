@@ -34,9 +34,15 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# src/discussion_intelligence/_compat.py -> repo root
-REPO_ROOT = Path(__file__).resolve().parents[2]
-ARTIFACTS_DIR = REPO_ROOT / "artifacts"
+# Two layouts to support:
+#   repo checkout   src/discussion_intelligence/_compat.py -> <repo>/artifacts
+#   installed wheel site-packages/discussion_intelligence/ -> site-packages/artifacts
+_HERE = Path(__file__).resolve()
+_CANDIDATES = (
+    _HERE.parents[2] / "artifacts",   # repo checkout
+    _HERE.parents[1] / "artifacts",   # installed alongside the package
+)
+ARTIFACTS_DIR = next((p for p in _CANDIDATES if p.is_dir()), _CANDIDATES[0])
 
 _added = False
 
@@ -56,10 +62,10 @@ def ensure_artifacts_importable() -> Path:
     global _added
     if not _added:
         if not ARTIFACTS_DIR.is_dir():
+            looked = ", ".join(str(p) for p in _CANDIDATES)
             raise RuntimeError(
-                f"Expected the artifacts directory at {ARTIFACTS_DIR}. "
-                "This package currently wraps the repository's artifacts/ modules "
-                "and must be used from a checkout of the repository."
+                "Could not find the artifacts/ modules this package wraps. "
+                f"Looked in: {looked}."
             )
         path = str(ARTIFACTS_DIR)
         if path not in sys.path:
