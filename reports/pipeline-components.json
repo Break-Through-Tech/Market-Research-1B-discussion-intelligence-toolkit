@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "status": "chosen",
+  "updated": "2026-12-04",
+  "issue": 36,
+  "environment": {
+    "python": ">=3.12",
+    "scikit-learn": "1.9.1",
+    "joblib": "1.6.0",
+    "transformers": ">=5,<6"
+  },
+  "components": {
+    "embedding": {
+      "status": "chosen",
+      "model": "BAAI/bge-small-en-v1.5",
+      "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
+      "evidence": "notebooks/06_embedding_comparison.ipynb (#17)"
+    },
+    "discourse": {
+      "status": "chosen",
+      "model": "DistilBERT, parent context (#21, #24)",
+      "location": "team Drive: Market-Research-1B-discussion-intelligence-toolkit/data/local/discourse_transformer/experiment_01/parent_context/best",
+      "folder_sha256": "0b7fbf787c88efc622ee7abc6ad7cad7e08d4e6b1e44c9b32cfc1c78eab87a03",
+      "files_sha256": {
+        "config.json": "17bd0da62178f5538b637dc152288806abc995876ba84b60808a241e3ac23ec1",
+        "discourse_settings.json": "9c73e625f96585542523cbdf687e83edf59e1efe70d57ce93cb101a34a4142e4",
+        "model.safetensors": "d7fe01cbd94f17a8904715ed8e345ad0cffc633331ae221884000221232a85d0",
+        "tokenizer.json": "851ca67100d372ca3ae031a6abd168f53489eebfd7d89523f35c5c9b4d372c3c",
+        "tokenizer_config.json": "e1c2a61a99bda00f6c55303a210b30e2f92dcf8b555e215812e2eb583e177ffd"
+      },
+      "settings": {
+        "model_name": "distilbert/distilbert-base-uncased",
+        "seed": 42,
+        "epochs": 3,
+        "batch_size": 16,
+        "learning_rate": 2e-05,
+        "max_length": 256,
+        "weighted": false,
+        "parent_context": true
+      },
+      "labels": [
+        "agreement",
+        "announcement",
+        "answer",
+        "appreciation",
+        "disagreement",
+        "elaboration",
+        "humor",
+        "negativereaction",
+        "question"
+      ],
+      "test_metrics": {
+        "n": 10343,
+        "accuracy": 0.7376,
+        "macro_f1": 0.5766
+      },
+      "test_metrics_reproduced": {
+        "n": 10343,
+        "accuracy": 0.7376003093879919,
+        "macro_f1": 0.5765719842588252,
+        "weighted_f1": 0.738700963791649,
+        "matches_report": true,
+        "checked_on": "2026-12-04",
+        "checked_with": {
+          "code_commit": "4a38e55",
+          "python": "3.13.16",
+          "torch": "2.14.1+cu130",
+          "transformers": "5.24.0"
+        }
+      },
+      "verify_with": "notebooks/11_discourse_checkpoint_colab.ipynb",
+      "evidence": "reports/parent-context/"
+    },
+    "conversation_health": {
+      "status": "chosen",
+      "model": "DerailmentRiskModel (#41)",
+      "file": "derailment_risk.joblib",
+      "location": "data/local/ (to upload to the team Drive folder)",
+      "sha256": "941ee04748353e5b235ae0e11c4903c79353e47ba4662ce9b4be9dff4b3e51e8",
+      "train_command": "python scripts/train_derailment_model.py",
+      "test_metrics": {
+        "accuracy": 0.6177,
+        "macro_f1": 0.6177,
+        "roc_auc": 0.669,
+        "paired_accuracy": 0.6711
+      },
+      "band_edges_risk": [
+        0.4163,
+        0.5935
+      ],
+      "test_bands": {
+        "low": {
+          "n": 469,
+          "derailed_share": 0.3326
+        },
+        "medium": {
+          "n": 488,
+          "derailed_share": 0.5205
+        },
+        "high": {
+          "n": 411,
+          "derailed_share": 0.6667
+        }
+      },
+      "evidence": "reports/derailment-model/summary.json"
+    },
+    "comment_quality": {
+      "status": "chosen",
+      "approach": "TF-IDF scorer shortlists the top comments per theme; the synthesis LLM (#39) picks the strongest claims",
+      "shortlist_per_theme": 20,
+      "scorer": {
+        "file": "quality_scorer.joblib",
+        "location": "data/local/ (to upload to the team Drive folder)",
+        "sha256": "13758076238cbbc276f97783f27b0fca30500719fd964c994d12ff2b74bd1da7",
+        "train_command": "python scripts/train_quality_scorer.py",
+        "rubric_prompt_id": "59fc845f8b39"
+      },
+      "evidence": "reports/quality-labeling-report.md"
+    },
+    "clustering": {
+      "status": "chosen",
+      "algorithm": "KMeans",
+      "n_clusters": 15,
+      "n_init": 10,
+      "random_state": 0,
+      "scope": "all comments in a report",
+      "min_words": 15,
+      "min_theme_size": 10,
+      "embedding": "embedding component (bge-small-en-v1.5)",
+      "evidence": "notebooks/07_clustering_experiments.ipynb (#26)",
+      "rejected": {
+        "thread_agglomerative": "PR #34 ClusteringStage; keeps themes inside one thread"
+      }
+    }
+  }
+}
