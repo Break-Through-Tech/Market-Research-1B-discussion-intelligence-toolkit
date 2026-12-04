@@ -107,7 +107,7 @@
     "comment_quality": {
       "status": "chosen",
       "approach": "TF-IDF scorer shortlists the top comments per theme; the synthesis LLM (#39) picks the strongest claims",
-      "shortlist_per_theme": 20,
+      "shortlist_per_theme": 10,
       "scorer": {
         "file": "quality_scorer.joblib",
         "location": "data/local/ (to upload to the team Drive folder)",
@@ -119,17 +119,25 @@
     },
     "clustering": {
       "status": "chosen",
+      "scope": "within one thread",
+      "function": "artifacts/clustering.py:cluster_thread_kmeans",
       "algorithm": "KMeans",
-      "n_clusters": 15,
+      "k_range": [
+        2,
+        8
+      ],
+      "k_selection": "cosine silhouette",
+      "min_per_theme": 5,
       "n_init": 10,
       "random_state": 0,
-      "scope": "all comments in a report",
       "min_words": 15,
-      "min_theme_size": 10,
+      "min_theme_size_shown": 3,
+      "single_theme_below": 10,
       "embedding": "embedding component (bge-small-en-v1.5)",
-      "evidence": "notebooks/07_clustering_experiments.ipynb (#26)",
+      "evidence": "reports/pipeline-components.md#clustering",
       "rejected": {
-        "thread_agglomerative": "PR #34 ClusteringStage; keeps themes inside one thread"
+        "thread_agglomerative_0.6": "PR #34 ClusteringStage; one theme for 97-100% of comments on long threads",
+        "report_kmeans_k15": "assumed multi-thread reports; analyze() takes one thread"
       }
     }
   }

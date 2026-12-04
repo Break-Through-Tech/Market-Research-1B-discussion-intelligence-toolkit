@@ -1,6 +1,6 @@
 # Pipeline components (issue #36)
 
-**Status:** all five components chosen (2026-12-04). Two model files still need uploading to the shared folder.
+**Status:** all five components chosen (2026-12-04; clustering revised the same day once it was clear a report covers one thread). Two model files still need uploading to the shared folder.
 The machine-readable version, with file hashes, is `reports/pipeline-components.json`.
 All metrics are on held-out test data unless marked otherwise.
 
@@ -10,7 +10,7 @@ All metrics are on held-out test data unless marked otherwise.
 | Discourse acts | DistilBERT with parent context (#21, #24) | Macro F1 0.577, accuracy 0.738 | Chosen; reproduced |
 | Conversation health | `DerailmentRiskModel` (#41) | ROC AUC 0.669; 33 / 52 / 67% derailed by band | Chosen (MVP) |
 | Comment quality | TF-IDF scorer shortlists, synthesis LLM picks | Scorer Spearman 0.37–0.66 vs LLM labels | Chosen |
-| Clustering | KMeans, k=15, whole report, comments of 15+ words | 13–15 of 15 themes nameable | Chosen |
+| Clustering | KMeans within the thread, k by silhouette, comments of 15+ words | 1–4 themes shown per long thread, covering 86%+ of comments | Chosen |
 
 ## Embeddings
 `BAAI/bge-small-en-v1.5`, pinned to Hugging Face revision `5c38ec7c`.
@@ -42,7 +42,7 @@ Frozen checkpoint: the team Drive folder `data/local/discourse_transformer/exper
 - Retrain with `python scripts/train_derailment_model.py`, which stops if results drift from notebook 10.
 
 ## Comment quality ("strongest claims per theme")
-**Choice:** the TF-IDF scorer (#35) shortlists the top 20 comments in each theme; the synthesis LLM (#39) picks the strongest claims from that shortlist.
+**Choice:** the TF-IDF scorer (#35) shortlists the top 10 comments in each theme (all of them if fewer); the synthesis LLM (#39) picks the strongest claims from that shortlist.
 
 | Option | Accuracy | Cost and dependencies |
 |---|---|---|
@@ -51,18 +51,22 @@ Frozen checkpoint: the team Drive folder `data/local/discourse_transformer/exper
 | **Scorer shortlist, then LLM (chosen)** | LLM judgment on the comments that reach the report | No extra calls: synthesis already reads each theme's comments |
 
 Why: the report shows only a few comments per theme, so the scorer only has to discard clear non-candidates, which a weak ranker can do. The precise judgment comes from a call synthesis makes anyway.
-Risk: a strong comment ranked below the cutoff never reaches the LLM. A generous cutoff (20) limits this; comparing shortlists against full LLM scoring on a few themes would measure it.
+Risk: a strong comment ranked below the cutoff never reaches the LLM. A generous cutoff (10, often the whole theme in one thread) limits this; comparing shortlists against full LLM scoring on a few themes would measure it.
 
 ## Clustering
-**Choice:** KMeans with k=15 across all comments in a report, using only comments of 15 or more words (notebook 07, #26). Themes with fewer than 10 comments are hidden.
+**Choice:** KMeans within the thread, with the number of themes chosen per thread by cosine silhouette (`cluster_thread_kmeans` in `artifacts/clustering.py`): k from 2 to 8, at most one theme per 5 comments. Only comments of 15 or more words are clustered; themes with fewer than 3 comments are hidden. Threads with fewer than 10 such comments get a single theme.
 
-| Option | Evidence | Fit for the report |
-|---|---|---|
-| **Report-wide KMeans (chosen)** | 13 of 15 themes nameable on Coarse Discourse, 15 of 15 on CMV | Themes span threads, which is what the per-theme sections need |
-| Per-thread agglomerative, cosine distance 0.6 (#34's `ClusteringStage`) | Avoids corpus-level KMeans' poor silhouette (about 0.02) | The same topic in different threads becomes unrelated groups |
+A report covers one thread (`analyze(thread)`), so themes are found within it. On the longest Coarse Discourse threads (29–41 comments of 15+ words):
 
-Why: the low silhouette reflects topics that naturally overlap; the themes were still nameable, which is what a report needs. Short comments carry no topic and form junk groups, so they don't define themes; they can still count toward a theme's totals afterwards.
-**Change needed:** #34's `ClusteringStage` clusters per thread; it should cluster across the report instead.
+| Option | Result |
+|---|---|
+| Agglomerative, cosine distance 0.6 (#34's `ClusteringStage`) | One theme holding 97–100% of comments in all 16 threads: bge-small rates comments in one thread as very similar |
+| Agglomerative, cosine distance 0.2 | 1–5 themes, but they cover 28–87% of comments: typical distances within a thread range from 0.18 to 0.34, so no single cutoff fits all threads |
+| **KMeans, k chosen by silhouette (chosen)** | 2–5 themes (silhouette 0.11–0.42); after hiding themes under 3 comments, 1–4 shown, covering at least 86% of comments |
+
+Short comments ("thanks", "this") carry no topic and form junk groups (notebook 07), so they don't define themes; they can still count toward a theme's totals afterwards.
+**Not yet checked:** whether a person can name the per-thread themes, the test notebook 07 used. Worth a look on a few real target threads.
+**Change needed:** #34's `ClusteringStage` should call `cluster_thread_kmeans` on comments of 15+ words.
 
 ## Sharing the frozen files
 - **Location:** the team Drive folder, private to the team. The repo is public, and the `.joblib` files contain vocabularies built from Reddit text.
