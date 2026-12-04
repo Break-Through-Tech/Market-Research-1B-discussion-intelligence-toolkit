@@ -221,6 +221,56 @@ def add_reply_scores(
 
 
 # ---------------------------------------------------------------------------
+# Derived features (selected in notebooks/10_conversation_quality_experiments)
+# ---------------------------------------------------------------------------
+
+# Trajectory and spread of the reply scores, from REPLY_SCORE_COLUMNS only.
+RICH_REPLY_COLUMNS = (
+    *REPLY_SCORE_COLUMNS,
+    "reply_last_minus_min",
+    "reply_last_minus_mean",
+    "reply_mean_minus_min",
+    "reply_last_is_min",
+)
+
+# Right-skewed structural features that also get a log1p copy.
+SKEWED_STRUCTURAL = (
+    "n_utterances",
+    "max_depth",
+    "max_branching",
+    "max_width",
+    "duration_seconds",
+    "median_reply_gap",
+    "mean_reply_gap",
+    "min_reply_gap",
+    "max_reply_gap",
+    "time_to_first_reply",
+    "growth_rate_per_hour",
+    "n_speakers",
+    "self_reply_count",
+)
+
+
+def add_reply_summary_features(frame: pd.DataFrame) -> pd.DataFrame:
+    """Add the reply-score trajectory columns in RICH_REPLY_COLUMNS."""
+    out = frame.copy()
+    out["reply_last_minus_min"] = out["reply_last_civil"] - out["reply_min_civil"]
+    out["reply_last_minus_mean"] = out["reply_last_civil"] - out["reply_mean_civil"]
+    out["reply_mean_minus_min"] = out["reply_mean_civil"] - out["reply_min_civil"]
+    out["reply_last_is_min"] = np.isclose(out["reply_last_civil"], out["reply_min_civil"]).astype(float)
+    return out
+
+
+def add_log_structural_features(frame: pd.DataFrame) -> pd.DataFrame:
+    """Add `log1p_<col>` for each SKEWED_STRUCTURAL column present (negatives clipped to 0)."""
+    out = frame.copy()
+    for column in SKEWED_STRUCTURAL:
+        if column in out:
+            out[f"log1p_{column}"] = np.log1p(pd.to_numeric(out[column], errors="coerce").clip(lower=0))
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Models
 # ---------------------------------------------------------------------------
 
