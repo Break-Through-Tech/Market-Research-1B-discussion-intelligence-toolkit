@@ -2,7 +2,7 @@
 
     python scripts/train_quality_scorer.py
 
-1. Loads the LLM labels (`data/local/quality_labels/llm_labels-<model>.csv`) and
+1. Loads the LLM labels (`data/local/quality_labels/llm_labels-claude-opus-5-5-v1.2.csv`) and
    joins them to the reply text.
 2. Picks the ridge strength by cross-validation on the LLM labels only, grouped
    by CGA-CMV pair so a conversation and its match never straddle folds. The
@@ -34,7 +34,7 @@ from quality_labeler import DIMENSIONS, held_out_pairs, load_reply_rows, pair_ke
 from quality_scorer import QualityScorer, evaluate_scores, label_medians, large_errors  # noqa: E402
 
 DEFAULT_DATA = ROOT / "data/local/standardized-v1/conversations-gone-awry-cmv-corpus.jsonl"
-DEFAULT_LLM = ROOT / "data/local/quality_labels/llm_labels-claude-opus-5-5.csv"
+DEFAULT_LLM = ROOT / "data/local/quality_labels/llm_labels-claude-opus-5-5-v1.2.csv"
 DEFAULT_HUMAN = ROOT / "reports/quality-labels/human_reviewed_60.csv"
 DEFAULT_LLM_EVAL = ROOT / "reports/quality-labels/eval-claude-opus-5-5-low/llm_labels.csv"
 DEFAULT_MODEL_OUT = ROOT / "data/local/quality_scorer.joblib"
