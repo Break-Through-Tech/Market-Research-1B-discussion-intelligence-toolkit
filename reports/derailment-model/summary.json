@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-04",
+  "model": "logistic regression; structural + log1p structural + reply-score summaries",
+  "n": {
+    "train": 4106,
+    "val": 1368,
+    "test": 1368
+  },
+  "n_features": 38,
+  "metrics": {
+    "val": {
+      "accuracy": 0.6345029239766082,
+      "macro_f1": 0.6344396344396345,
+      "roc_auc": 0.6872456482336446,
+      "paired_accuracy": 0.716374269005848
+    },
+    "test": {
+      "accuracy": 0.6176900584795322,
+      "macro_f1": 0.6176849512049543,
+      "roc_auc": 0.6689665196128723,
+      "paired_accuracy": 0.6710526315789473
+    }
+  },
+  "band_edges_risk": [
+    0.4163167730523143,
+    0.593463768763471
+  ],
+  "test_bands": {
+    "low": {
+      "n": 469,
+      "derailed_share": 0.3326
+    },
+    "medium": {
+      "n": 488,
+      "derailed_share": 0.5205
+    },
+    "high": {
+      "n": 411,
+      "derailed_share": 0.6667
+    }
+  }
+}
