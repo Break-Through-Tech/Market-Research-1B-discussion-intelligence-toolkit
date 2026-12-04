@@ -15,6 +15,12 @@ Two ways to reach Claude (`--backend`):
     python scripts/label_quality.py label --conversations 1000 --dry-run
     python scripts/label_quality.py label --conversations 1000
 
+   To relabel replies from an older labels file with the current rubric, into
+   a new file (`label` warns before mixing rubric versions in one file):
+    python scripts/label_quality.py label --conversations 1000 \
+        --only data/local/quality_labels/llm_labels-claude-opus-5-5.csv \
+        --out data/local/quality_labels/llm_labels-claude-opus-5-5-v1.2.csv
+
    Or, with an API key, as batches:
     python scripts/label_quality.py submit --conversations 1000
     python scripts/label_quality.py collect   # re-run until all batches end
@@ -30,6 +36,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -41,10 +48,15 @@ from quality_labeler import (  # noqa: E402
     DEFAULT_MODEL,
     DIMENSIONS,
     agreement,
+    append_label,
     batch_requests,
     disagreements,
+    held_out_pairs,
     load_reply_rows,
+    pair_key,
     parse_message,
+    prepare_label_file,
+    prompt_id,
     sample_conversations,
     score_reply,
     score_reply_claude_code,
@@ -63,16 +75,31 @@ def read_csv(path) -> pd.DataFrame:
     return pd.read_csv(path, dtype=str, keep_default_na=False)
 
 
+def display_path(path) -> str:
+    path = Path(path).resolve()
+    return str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
 def make_scorer(args: argparse.Namespace):
-    """A function row -> result dict for the chosen backend."""
+    """A function row -> result dict for the chosen backend.
+
+    Each result records which prompt (rubric version) and when it was made.
+    """
     system = system_prompt()
+    stamp = {"prompt_id": prompt_id(system)}
     if args.backend == "api":
         import anthropic
 
         client = anthropic.Anthropic()
-        return lambda row: score_reply(client, row, system, args.model, args.effort)
-    workdir = tempfile.mkdtemp(prefix="quality-labeler-")  # empty: no CLAUDE.md or memory
-    return lambda row: score_reply_claude_code(row, system, args.model, args.effort, workdir)
+        score = lambda row: score_reply(client, row, system, args.model, args.effort)  # noqa: E731
+    else:
+        workdir = tempfile.mkdtemp(prefix="quality-labeler-")  # empty: no CLAUDE.md or memory
+        score = lambda row: score_reply_claude_code(row, system, args.model, args.effort, workdir)  # noqa: E731
+    return lambda row: {**score(row), **stamp, "labeled_at": now()}
 
 
 def score_rows(rows: pd.DataFrame, args: argparse.Namespace, on_result=None) -> list[dict]:
@@ -102,12 +129,29 @@ def score_rows(rows: pd.DataFrame, args: argparse.Namespace, on_result=None) -> 
 
 def choose_rows(args: argparse.Namespace) -> pd.DataFrame:
     rows = load_reply_rows(args.data)
+    excluded_pairs: set[str] = set()
     if args.exclude:
-        rows = rows[~rows["utterance_id"].isin(read_csv(args.exclude)["utterance_id"])]
+        held_out = read_csv(args.exclude)["utterance_id"]
+        excluded_pairs = held_out_pairs(rows, held_out)
+        rows = rows[~rows["utterance_id"].isin(held_out)]
     if args.split != "all":
         rows = rows[rows["split"] == args.split]
     if args.conversations:
         rows = sample_conversations(rows, args.conversations, seed=args.seed)
+    # Drop whole pairs that contain an excluded reply. This is done after
+    # sampling so the sample, and the labels already made from it, stay the same.
+    leaked = pair_key(rows).isin(excluded_pairs)
+    if leaked.any():
+        print(f"skipping {leaked.sum()} replies in {pair_key(rows[leaked]).nunique()} pairs "
+              "that contain an excluded reply")
+        rows = rows[~leaked]
+    if args.only:
+        wanted = set(read_csv(args.only)["utterance_id"])
+        missing = wanted - set(rows["utterance_id"])
+        rows = rows[rows["utterance_id"].isin(wanted)]
+        if missing:
+            print(f"--only: {len(missing)} of {len(wanted)} listed replies aren't in this selection "
+                  "(held out, outside the sample or split, or not scoreable) and will be skipped")
     print(f"{len(rows)} replies from {rows['conversation_id'].nunique()} conversations "
           f"({rows.drop_duplicates('conversation_id')['derailed'].sum()} derailed)")
     return rows
@@ -132,14 +176,22 @@ def evaluate(args: argparse.Namespace) -> None:
         out.mkdir(parents=True, exist_ok=True)
         llm.to_csv(out / "llm_labels.csv", index=False)
     table = agreement(labels, llm)
-    table.to_csv(out / "agreement.csv", index=False)
     keep = ["utterance_id", *[f"{d}_{s}" for d in DIMENSIONS for s in ("ref", "llm")], "note", "rationale"]
     disagreements(labels, llm[llm["status"] == "ok"])[keep].to_csv(out / "disagreements.csv", index=False)
     numeric = [c for c in llm.columns if c.endswith("_tokens") or c == "list_price_usd"]
+    # Which prompt and when: from the labels themselves, or (for runs made before
+    # these were recorded) carried over from the previous summary when re-analyzing.
+    previous = json.loads((out / "summary.json").read_text()) if (out / "summary.json").exists() else {}
+    stamped = "prompt_id" in llm and (llm["prompt_id"] != "").all()
     summary = {
         "model": args.model,
         "effort": args.effort,
         "backend": args.backend,
+        "prompt_ids": sorted(llm["prompt_id"].unique()) if stamped else previous.get("prompt_ids"),
+        "labeled_at": [llm["labeled_at"].min(), llm["labeled_at"].max()] if stamped
+        else previous.get("labeled_at"),
+        "analyzed_on": date.today().isoformat(),
+        "labels": display_path(args.labels),
         "n_labels": len(labels),
         "status_counts": llm["status"].value_counts().to_dict(),
         "usage_totals": {c: float(llm[c].fillna(0).sum()) for c in numeric},
@@ -156,21 +208,29 @@ def evaluate(args: argparse.Namespace) -> None:
 def label(args: argparse.Namespace) -> None:
     rows = choose_rows(args)
     out = Path(args.out or LABEL_DIR / f"llm_labels-{args.model}.csv")
+    current = prompt_id(system_prompt())
     done = set()
     if out.exists():
         previous = read_csv(out)
-        done = set(previous.loc[previous["status"] == "ok", "utterance_id"])
+        ok = previous[previous["status"] == "ok"]
+        done = set(ok["utterance_id"])
+        ids = ok["prompt_id"] if "prompt_id" in ok else pd.Series("", index=ok.index)
+        other = (ids != current).sum()
+        if other:
+            print(f"Warning: {other} existing labels were made with a different or unrecorded prompt "
+                  f"(the current one is {current}). New labels would mix rubric versions in one file; "
+                  "use --out for a separate file.")
     rows = rows[~rows["utterance_id"].isin(done)]
-    print(f"{len(done)} already labeled in {out}; {len(rows)} to go")
+    print(f"{len(done)} already labeled in {out}; {len(rows)} to go (prompt {current})")
     if args.dry_run or rows.empty:
         return
 
     out.parent.mkdir(parents=True, exist_ok=True)
+    columns = prepare_label_file(out)
     meta = rows.set_index("utterance_id")[["conversation_id", "pair_id", "split", "derailed"]]
 
     def append(result: dict) -> None:  # save as we go, so an interruption loses nothing
-        record = {**meta.loc[result["utterance_id"]].to_dict(), **result}
-        pd.DataFrame([record]).to_csv(out, mode="a", header=not out.exists(), index=False)
+        append_label(out, {**meta.loc[result["utterance_id"]].to_dict(), **result}, columns)
 
     results = pd.DataFrame(score_rows(rows, args, on_result=append))
     print(results["status"].value_counts().to_string())
@@ -194,7 +254,7 @@ def submit(args: argparse.Namespace) -> None:
             requests=batch_requests(chunk.to_dict("records"), system, args.model, args.effort)
         )
         log.append({"id": batch.id, "n": len(chunk), "model": args.model, "effort": args.effort,
-                    "submitted": time.strftime("%Y-%m-%d %H:%M:%S")})
+                    "prompt_id": prompt_id(system), "submitted": now()})
         BATCH_LOG.write_text(json.dumps(log, indent=2))  # save after each, in case one fails
         print("submitted", batch.id, len(chunk))
 
@@ -219,7 +279,8 @@ def collect(args: argparse.Namespace) -> None:
     results = []
     for entry in log:
         for item in client.messages.batches.results(entry["id"]):
-            row = {"utterance_id": item.custom_id, "model": entry["model"], "batch_id": entry["id"]}
+            row = {"utterance_id": item.custom_id, "model": entry["model"], "batch_id": entry["id"],
+                   "prompt_id": entry.get("prompt_id", ""), "labeled_at": entry["submitted"]}
             if item.result.type == "succeeded":
                 row.update(parse_message(item.result.message))
             else:  # errored / canceled / expired: re-submit these
@@ -247,8 +308,11 @@ def main() -> None:
     def selection_args(p):
         p.add_argument("--conversations", type=int, help="sample about N whole conversations (as matched pairs)")
         p.add_argument("--split", default="all", choices=["all", "train", "val", "test"])
-        p.add_argument("--exclude", type=Path, default=DEFAULT_LABELS, help="CSV of utterance_ids to skip")
+        p.add_argument("--exclude", type=Path, default=DEFAULT_LABELS, help="CSV of utterance_ids to hold out; their whole CGA-CMV pairs are skipped")
         p.add_argument("--seed", type=int, default=0)
+        p.add_argument("--only", type=Path,
+                       help="CSV with an utterance_id column: label only these replies "
+                            "(e.g. an older labels file, to relabel it with the current rubric)")
         p.add_argument("--dry-run", action="store_true", help="count replies without calling Claude")
 
     p = sub.add_parser("evaluate", help="score the human-reviewed set and report agreement")

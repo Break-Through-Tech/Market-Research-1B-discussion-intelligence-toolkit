@@ -47,7 +47,7 @@ from quality_labeler import DIMENSIONS, NA, SAME_AS_START
 
 MIN_SCORE, MAX_SCORE = 0.0, 2.0
 # Relevance is left out of the overall score: almost every reply is on topic
-# (94% of LLM labels and 57 of 60 human labels are 2), so it adds little signal.
+# (94% of LLM labels and 56 of 60 human labels are 2), so it adds little signal.
 OVERALL_DIMENSIONS = ("civility", "reasoning", "constructiveness")
 
 _SECOND_PERSON = re.compile(r"\b(you|your|you're|youre|yourself|u)\b", re.IGNORECASE)
@@ -192,7 +192,21 @@ def score_comments(
 # ---------------------------------------------------------------------------
 
 
-def evaluate_scores(reference: pd.DataFrame, predicted: pd.DataFrame) -> pd.DataFrame:
+def label_medians(labels: pd.DataFrame) -> dict[str, float]:
+    """Median numeric label per dimension (N/A ignored).
+
+    The median is the constant guess with the lowest MAE, so it is the baseline
+    a scorer has to beat. Compute it from the training labels, never from the
+    reference labels being evaluated.
+    """
+    return {dim: float(_numeric_labels(labels[dim]).median()) for dim in DIMENSIONS}
+
+
+def evaluate_scores(
+    reference: pd.DataFrame,
+    predicted: pd.DataFrame,
+    baseline: Mapping[str, float] | None = None,
+) -> pd.DataFrame:
     """MAE and Spearman per dimension, comparing scores with reference labels.
 
     `reference` has `utterance_id` and the dimension columns (0/1/2/"N/A").
@@ -200,6 +214,10 @@ def evaluate_scores(reference: pd.DataFrame, predicted: pd.DataFrame) -> pd.Data
     the dimension columns themselves (e.g. LLM labels). Rows whose reference is
     N/A are left out of that dimension's MAE/Spearman; for reasoning,
     `na_accuracy` reports how often N/A was called correctly (threshold 0.5).
+
+    `baseline` maps each dimension to a constant guess, normally
+    `label_medians(training_labels)`; `mae_baseline` is that guess's MAE on the
+    same rows (NaN without a baseline).
     """
     predicted = predicted.copy()
     for dim in DIMENSIONS:
@@ -223,7 +241,7 @@ def evaluate_scores(reference: pd.DataFrame, predicted: pd.DataFrame) -> pd.Data
             "mae": float((r - p).abs().mean()) if len(r) else float("nan"),
             "mae_rounded": float((r - p.round()).abs().mean()) if len(r) else float("nan"),
             "spearman": float(rho),
-            "mae_predict_mean": float((r - r.mean()).abs().mean()) if len(r) else float("nan"),
+            "mae_baseline": float((r - baseline[dim]).abs().mean()) if baseline and len(r) else float("nan"),
         }
         if dim == "reasoning":
             ref_na = merged["reasoning"].astype(str).str.strip() == NA

@@ -18,6 +18,7 @@ the rubric specifies. The API returns JSON constrained by `OUTPUT_SCHEMA`.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 import subprocess
@@ -83,6 +84,15 @@ def system_prompt(rubric_path: str | Path = RUBRIC_PATH) -> str:
     return INSTRUCTIONS + Path(rubric_path).read_text(encoding="utf-8")
 
 
+def prompt_id(system: str) -> str:
+    """Short fingerprint of the full system prompt (instructions + rubric).
+
+    Stored with every label, so labels made with different rubric versions
+    can be told apart: any edit to the rubric file changes it.
+    """
+    return hashlib.sha256(system.encode("utf-8")).hexdigest()[:12]
+
+
 def reply_rows(conversations: Iterable[Conversation]) -> Iterator[dict[str, Any]]:
     """One row per scoreable reply, with the context the scorer sees.
 
@@ -123,6 +133,24 @@ def load_reply_rows(path: str | Path) -> pd.DataFrame:
     return pd.DataFrame(reply_rows(iter_standardized(path)))
 
 
+def pair_key(rows: pd.DataFrame) -> pd.Series:
+    """The CGA-CMV matched pair of each row, or its conversation if it has none.
+
+    Handles `pair_id` read back from CSV as "" as well as missing values.
+    """
+    pair = rows["pair_id"]
+    return pair.mask(pair.isna() | (pair == ""), rows["conversation_id"])
+
+
+def held_out_pairs(rows: pd.DataFrame, utterance_ids: Iterable[str]) -> set[str]:
+    """Pairs containing any of `utterance_ids`.
+
+    Replies in these pairs share a thread, and often a parent comment, with a
+    held-out reply, so they must not be used for training or tuning.
+    """
+    return set(pair_key(rows[rows["utterance_id"].isin(set(utterance_ids))]))
+
+
 def sample_conversations(rows: pd.DataFrame, n: int, seed: int = 0) -> pd.DataFrame:
     """Replies from about `n` whole conversations, drawn as matched pairs.
 
@@ -130,7 +158,7 @@ def sample_conversations(rows: pd.DataFrame, n: int, seed: int = 0) -> pd.DataFr
     sampling whole pairs keeps civil and derailed balanced and keeps every
     conversation complete, which conversation-level averages need.
     """
-    keys = rows["pair_id"].fillna(rows["conversation_id"])
+    keys = pair_key(rows)
     size = rows.groupby(keys)["conversation_id"].nunique()
     pairs = sorted(size.index)
     random.Random(seed).shuffle(pairs)
@@ -299,6 +327,47 @@ def batch_requests(
         {"custom_id": row["utterance_id"], "params": request_params(row, system, model, effort)}
         for row in rows
     ]
+
+
+# ---------------------------------------------------------------------------
+# Labels file
+# ---------------------------------------------------------------------------
+
+# Every row of a labels file has these columns, whatever its status or backend,
+# so appended rows always line up with the header.
+LABEL_FILE_COLUMNS = (
+    "utterance_id", "conversation_id", "pair_id", "split", "derailed",
+    "model", "prompt_id", "labeled_at", "status", *DIMENSIONS, "rationale", "error",
+    "list_price_usd", "input_tokens", "output_tokens",
+    "cache_read_input_tokens", "cache_creation_input_tokens",
+)
+
+
+def prepare_label_file(path: str | Path) -> list[str]:
+    """The columns to append to `path` with, adding any missing ones to an existing file.
+
+    Older files were written with whatever columns their first row had; they
+    are rewritten once with the missing columns added (empty for old rows).
+    """
+    path = Path(path)
+    if not path.exists():
+        return list(LABEL_FILE_COLUMNS)
+    previous = pd.read_csv(path, dtype=str, keep_default_na=False)
+    columns = [*previous.columns, *(c for c in LABEL_FILE_COLUMNS if c not in previous.columns)]
+    if len(columns) > len(previous.columns):
+        previous.reindex(columns=columns, fill_value="").to_csv(path, index=False)
+    return columns
+
+
+def append_label(path: str | Path, record: Mapping[str, Any], columns: Sequence[str]) -> None:
+    """Append one result as a row with exactly `columns` (missing values left empty)."""
+    path = Path(path)
+    unknown = set(record) - set(columns)
+    if unknown:
+        raise ValueError(f"result has columns the labels file doesn't: {sorted(unknown)}")
+    pd.DataFrame([record]).reindex(columns=list(columns)).to_csv(
+        path, mode="a", header=not path.exists(), index=False
+    )
 
 
 # ---------------------------------------------------------------------------

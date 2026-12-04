@@ -42,7 +42,10 @@ compared directly.
 | 0 | Makes a claim with no support. |
 | 1 | Some support: one reason, an example, or a link. |
 | 2 | Clear reasons, evidence, or a counterexample that connects to its point. |
-| N/A | Makes no claim (e.g. a plain question, "thanks!"). |
+| N/A | Makes no claim: only questions (see rule 7), or e.g. "thanks!". |
+
+Support does not need a source or link: reasoning scores how well the reply
+backs its point, not whether it cites anything (see rule 8).
 
 ### Constructiveness: does it move the discussion forward?
 
@@ -68,6 +71,25 @@ compared directly.
 6. **Insults at people outside the conversation** (public figures, groups,
    or a generic "you") cap civility at 1. Civility 0 is only for attacks on
    a user taking part in the conversation.
+7. **Questions.** If a reply is only questions, including sarcastic or
+   rhetorical ones ("You really think he meant spleens?"), reasoning is
+   N/A: score the support a reply gives, not a claim its question implies.
+   If the reply also makes a statement or gives evidence (a quote, link,
+   example or definition), score reasoning on that. For constructiveness,
+   a question that tests the other user's point with a specific case,
+   definition or consequence is challenging (2); one that only repeats an
+   earlier question or asks something generic is simple (1).
+8. **Sources are not required.** Reasoning 2 means two or more reasons that
+   connect to the point, or one counterexample or piece of evidence that
+   directly tests it, whether or not it is sourced. Reasoning 1 means a
+   single reason, example or link, or support that is vague or only loosely
+   connected. Whether the support is true is not judged.
+9. **Statements about the conversation.** Reasoning scores claims about the
+   topic. Statements only about the conversation itself (who said what, the
+   other user's motives, wanting to leave, reporting someone) don't count, so
+   a reply made only of them gets reasoning N/A. Its other scores still
+   apply: usually relevance 1 and constructiveness 0. If a reply has both,
+   score reasoning on the topical part.
 
 ## Worked examples (CGA-CMV train split)
 
@@ -81,5 +103,5 @@ Scores are Civility / Relevance / Reasoning / Constructiveness.
 | `dt287ga` | "And white people have all the money." | 2 / 2 / 0 / 1 | Blunt but not hostile; bare counterpoint. |
 | `dkc4vcp` | "So who can transwomen fairly compete with?" | 2 / 2 / N/A / 1 | Plain question that repeats an earlier one. |
 | `e4rdy4d` | "So what? Russia has more common values with us than leftists do" | 1 / 2 / 0 / 0 | Dismissive; unsupported claim. |
-| `deax47k` | "So, literally every single thing he's done… has been a sign of the apocalypse?" | 1 / 2 / 0 / 0 | Sarcastic caricature of the other user's view. |
+| `deax47k` | "So, literally every single thing he's done… has been a sign of the apocalypse?" | 1 / 2 / N/A / 0 | Sarcastic caricature of the other user's view; only a question (rule 7). |
 | `dbamq2d` | A news link, then "you just immediately get shitty… would be hilarious if it wasn't so sad." | 0 / 1 / 1 / 0 | Personal attack even though provoked; link counts as some support. |

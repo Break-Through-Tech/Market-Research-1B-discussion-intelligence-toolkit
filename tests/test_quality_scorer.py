@@ -13,6 +13,7 @@ from quality_scorer import (  # noqa: E402
     OVERALL_DIMENSIONS,
     QualityScorer,
     evaluate_scores,
+    label_medians,
     large_errors,
     score_comments,
 )
@@ -126,10 +127,20 @@ class EvaluateScoresTest(unittest.TestCase):
             **{f"{d}_score": [0.5, 1.0, 1.5, 1.5] for d in DIMENSIONS},
             "reasoning_na_prob": [0.1, 0.9, 0.1, 0.2],
         })
-        table = evaluate_scores(self.reference, predicted).set_index("dimension")
+        baseline = {d: 2.0 for d in DIMENSIONS}
+        table = evaluate_scores(self.reference, predicted, baseline).set_index("dimension")
         self.assertAlmostEqual(table.loc["civility", "mae"], (0.5 + 0 + 0.5 + 0.5) / 4)
-        self.assertAlmostEqual(table.loc["civility", "mae_predict_mean"], (1.25 + 0.25 + 0.75 + 0.75) / 4)
+        self.assertAlmostEqual(table.loc["civility", "mae_baseline"], (2 + 1 + 0 + 0) / 4)
         self.assertEqual(table.loc["reasoning", "na_accuracy"], 1.0)
+
+    def test_no_baseline_gives_nan(self):
+        table = evaluate_scores(self.reference, self.reference.copy())
+        self.assertTrue(table["mae_baseline"].isna().all())
+
+    def test_label_medians_ignore_na(self):
+        medians = label_medians(self.reference)
+        self.assertEqual(medians["civility"], 1.5)
+        self.assertEqual(medians["reasoning"], 1.0)  # median of 0, 2, 1; N/A left out
 
     def test_large_errors(self):
         predicted = pd.DataFrame({

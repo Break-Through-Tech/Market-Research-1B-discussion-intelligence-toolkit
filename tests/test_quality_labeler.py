@@ -1,5 +1,6 @@
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,11 +14,17 @@ from quality_labeler import (
     FALLBACK_BETA,
     OUTPUT_SCHEMA,
     SAME_AS_START,
+    LABEL_FILE_COLUMNS,
     agreement,
+    append_label,
     batch_requests,
     claude_code_command,
     disagreements,
+    held_out_pairs,
+    pair_key,
     parse_message,
+    prepare_label_file,
+    prompt_id,
     reply_rows,
     request_params,
     sample_conversations,
@@ -201,6 +208,66 @@ class SampleTests(unittest.TestCase):
         self.assertEqual(sample["pair_id"].nunique(), 1)  # one complete pair
         full = rows[rows["pair_id"] == sample["pair_id"].iloc[0]]
         self.assertEqual(len(sample), len(full))  # every reply of those conversations
+
+
+    def test_pair_key_falls_back_to_conversation(self):
+        rows = pd.DataFrame({
+            "conversation_id": ["c1", "c2", "c3"],
+            "pair_id": ["p1", None, ""],  # "" is how a missing pair reads back from CSV
+        })
+        self.assertEqual(pair_key(rows).tolist(), ["p1", "c2", "c3"])
+
+    def test_held_out_pairs_cover_the_whole_pair(self):
+        rows = pd.DataFrame({
+            "utterance_id": ["u1", "u2", "u3", "u4"],
+            "conversation_id": ["c1", "c2", "c3", "c4"],
+            "pair_id": ["p1", "p1", "p2", None],
+        })
+        pairs = held_out_pairs(rows, ["u1", "u4"])
+        self.assertEqual(pairs, {"p1", "c4"})
+        kept = rows[~pair_key(rows).isin(pairs)]
+        self.assertEqual(kept["utterance_id"].tolist(), ["u3"])  # u2 shares u1's pair
+
+
+class LabelFileTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = Path(self.dir.name) / "labels.csv"
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def read(self):
+        return pd.read_csv(self.path, dtype=str, keep_default_na=False)
+
+    def test_error_row_first_then_ok_row_stays_readable(self):
+        columns = prepare_label_file(self.path)
+        append_label(self.path, {"utterance_id": "a", "status": "error", "error": "usage limit"}, columns)
+        append_label(self.path, {"utterance_id": "b", "status": "ok", "civility": "2", "rationale": "r",
+                                 "list_price_usd": 0.01}, columns)
+        frame = self.read()
+        self.assertEqual(list(frame.columns), list(LABEL_FILE_COLUMNS))
+        self.assertEqual(frame.loc[0, "error"], "usage limit")
+        self.assertEqual(frame.loc[1, "civility"], "2")
+        self.assertEqual(frame.loc[1, "rationale"], "r")
+
+    def test_old_file_gains_missing_columns(self):
+        pd.DataFrame([{"utterance_id": "a", "status": "ok", "civility": "1"}]).to_csv(self.path, index=False)
+        columns = prepare_label_file(self.path)
+        self.assertEqual(columns[:3], ["utterance_id", "status", "civility"])  # old order kept
+        append_label(self.path, {"utterance_id": "b", "status": "ok", "prompt_id": "abc"}, columns)
+        frame = self.read()
+        self.assertEqual(frame["prompt_id"].tolist(), ["", "abc"])
+        self.assertEqual(frame.loc[0, "civility"], "1")
+
+    def test_unknown_column_is_rejected(self):
+        with self.assertRaises(ValueError):
+            append_label(self.path, {"utterance_id": "a", "surprise": 1}, prepare_label_file(self.path))
+
+    def test_prompt_id_changes_with_the_rubric(self):
+        self.assertEqual(prompt_id("rubric"), prompt_id("rubric"))
+        self.assertNotEqual(prompt_id("rubric"), prompt_id("rubric, edited"))
+        self.assertEqual(len(prompt_id(system_prompt())), 12)
 
 
 class AgreementTests(unittest.TestCase):

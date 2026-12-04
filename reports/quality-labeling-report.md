@@ -4,12 +4,16 @@
 labeled comments, have an LLM label more comments with the rubric, and measure
 how well the LLM agrees with the reference labels.
 
-**Results so far:** Claude Opus 5.5 matches the reference labels on
-civility 93% of the time (Cohen's kappa 0.87) and is never more than one point
-off on any dimension. Reasoning is the weakest dimension (73%, kappa 0.61).
-A first lightweight scorer trained on the LLM labels (section 7) runs in
-seconds but is only modestly better than guessing the average. Relevance has
-almost no variation and is recommended for dropping.
+**Results so far:**
+
+- With the current rubric, Claude Opus 5.5 matches the 60 reference labels on
+  civility 97% of the time (Cohen's kappa 0.93), reasoning 80% (0.71) and
+  constructiveness 80% (0.64), and is never more than one point off.
+- The 60 doubled as the set the rubric was refined on (section 8), so these
+  numbers are optimistic.
+- A first lightweight scorer (section 7) runs in seconds but beats always
+  guessing the median score only on reasoning and constructiveness.
+- Relevance has almost no variation and is recommended for dropping.
 
 ## 1. The rubric
 
@@ -20,38 +24,58 @@ Full rubric: [`quality-rubric.md`](quality-rubric.md). Each reply is scored 0,
 | ---------------- | ------------------------------------ | ---------------------------------------- |
 | Civility         | Is it respectful?                    | 0 = attacks a person in the conversation |
 | Relevance        | Is it on topic?                      |                                          |
-| Reasoning        | Does it support its claims?          | Can be N/A when the reply makes no claim |
+| Reasoning        | Does it support its claims?          | N/A when the reply makes no claim        |
 | Constructiveness | Does it move the discussion forward? |                                          |
 
 The scorer sees the comment that started the thread and the comment being
-replied to. Six edge-case rules cover sarcasm vs. personal attacks, swearing,
-provocation, dismissal, moderator outcomes, and insults at people outside the
-conversation. Rules 1–5 came from scoring a 10-reply pilot. Rule 6 came from
-the 60-reply review.
+replied to. Nine edge-case rules cover sarcasm vs. personal attacks, swearing,
+provocation, dismissal, moderator outcomes, insults at people outside the
+conversation, questions, whether reasoning needs sources, and statements about
+the conversation itself. Rules 1–5 came from a 10-reply pilot, rule 6 from the
+60-reply review, and rules 7–9 from a consistency check of the reference
+labels (section 2).
 
 **Conversation-level quality** is the average of a conversation's reply scores
 on each dimension (ignoring N/A). It is not labeled separately.
 
 ## 2. Reference labels
 
-- **60 replies** from the CGA-CMV training split: 20 replies moderators
-  removed, 10 earlier replies from conversations that later derailed, and 30
-  replies from conversations that stayed civil (random seed 2026; the 10 pilot
-  replies excluded) were human reviewed.
+60 replies from the CGA-CMV training split, drafted by Claude Opus and
+reviewed by a person (random seed 2026; the 10 pilot replies excluded):
 
-### Sanity check against moderator removals
+- 20 replies moderators removed;
+- 10 earlier replies from conversations that later derailed;
+- 30 replies from conversations that stayed civil.
 
-If the rubric measures civility, replies moderators removed should score lower:
+**Revisions (2026-12-03).** A consistency check found labels that broke the
+rubric's own rules or scored similar replies differently. Thirteen rows of
+`human_reviewed_60.csv` changed (old values are in git history):
 
-| Group                                                | Replies | Average civility (reference) | Average civility (Opus) |
-| ---------------------------------------------------- | ------- | ---------------------------- | ----------------------- |
-| Conversations that stayed civil                      | 30      | 1.87                         | 1.83                    |
-| Earlier replies in conversations that later derailed | 10      | 1.50                         | 1.60                    |
-| Replies moderators removed                           | 20      | 1.15                         | 1.15                    |
+| # | Change | Reason |
+| --- | --- | --- |
+| 37 | civility 2 → 1 | Insult at people outside the conversation (rule 6) |
+| 30 | civility 1 → 2 | Swearing not aimed at anyone (rule 2) |
+| 53 | relevance 1 → 2, reasoning 1 → N/A | Continues the thread's argument; only rhetorical questions (rule 7) |
+| 3, 9, 14, 39 | reasoning 1 → 2 | Unsourced but clear reasons, like #45, #46, #55 (rule 8) |
+| 32, 35 | reasoning → N/A | Only sarcastic or rhetorical questions (rule 7) |
+| 43 | constructiveness 1 → 2 | Question raising a specific case against the parent, like #36 (rule 7) |
+| 19, 42 | relevance 2 → 1; #19 also reasoning 0 → N/A, constructiveness 1 → 0 | Only about the exchange itself, like #18 and #33 (rule 9) |
+| 20 | note only | Note predated rule 6 |
 
-The order matches. But 6 of the 20 removed replies scored civility 2:
-moderator removals are a noisy signal, so the dataset's civil/derailed label
-is not a substitute for the rubric.
+Worked example `deax47k` in the rubric changed from reasoning 0 to N/A under
+rule 7.
+
+**Sanity check against moderator removals.** If the rubric measures civility,
+removed replies should score lower:
+
+| Group                                                | Replies | Civility (reference) | Civility (Opus) |
+| ---------------------------------------------------- | ------- | -------------------- | --------------- |
+| Conversations that stayed civil                      | 30      | 1.83                 | 1.83            |
+| Earlier replies in conversations that later derailed | 10      | 1.60                 | 1.60            |
+| Replies moderators removed                           | 20      | 1.15                 | 1.15            |
+
+The order matches, but 6 of the 20 removed replies scored civility 2:
+moderator removals are a noisy signal, not a substitute for the rubric.
 
 ## 3. LLM labeler
 
@@ -60,88 +84,100 @@ Code: [`artifacts/quality_labeler.py`](../artifacts/quality_labeler.py) and
 `tests/test_quality_labeler.py`).
 
 - The system prompt is a short instruction plus the full rubric file.
-- Output is constrained to a JSON schema: a one-sentence rationale and the
+- Output is constrained to a JSON schema: a one-sentence rationale, then the
   four scores. Refusals, errors and invalid answers are recorded as unscored,
   never guessed.
-- Two ways to run it: through the Claude Code CLI (`--backend claude-code`,
-  uses a logged-in Claude account, no API key) or the Anthropic API
-  (`--backend api`, plus the half-price Batches API for large runs).
-- Settings for every result below: effort `low`, Claude Code backend.
+- Two backends: the Claude Code CLI (`--backend claude-code`, uses a
+  logged-in Claude account) or the Anthropic API (`--backend api`, plus the
+  half-price Batches API via `submit` / `collect`). Every result below used
+  the CLI with effort `low`; the API path is tested only with mocks so far.
+- Every label records `prompt_id` (a fingerprint of the full prompt, so any
+  rubric edit changes it) and `labeled_at`. `label` warns before mixing
+  prompts in one file. The current rubric's `prompt_id` is `59fc845f8b39`.
 
-Reproduce:
+Reproduce (writes to `reports/quality-labels/eval-<model>-<effort>/`; add
+`--reuse` to re-score saved labels without LLM calls):
 
 ```
 python scripts/label_quality.py evaluate --model claude-opus-5-5
-python scripts/label_quality.py evaluate --model claude-haiku-5-5
 ```
 
 ## 4. Agreement with the reference labels
 
-**Exact** = share of the 60 replies with the same score. **Kappa** = Cohen's
-kappa, agreement corrected for chance (1 = perfect, 0 = chance). Both models
-were within one point of the reference on 97–100% of replies for every
-dimension.
+**Exact** = share of the 60 with the same score. **Kappa** = Cohen's kappa
+(1 = perfect, 0 = chance). All runs were within one point of the reference on
+96–100% of replies for every dimension.
 
-| Dimension                 | Haiku 5.5 exact / kappa | Opus 5.5 exact / kappa (run 1) | Opus 5.5 exact / kappa (run 2) |
-| ------------------------- | ----------------------- | ------------------------------ | ------------------------------ |
-| Civility                  | 0.93 / 0.87             | 0.93 / 0.87                    | 0.93 / 0.87                    |
-| Relevance                 | 0.98 / 0.85             | 0.92 / 0.51                    | 0.93 / 0.57                    |
-| Reasoning                 | 0.58 / 0.41             | 0.73 / 0.61                    | 0.73 / 0.60                    |
-| Constructiveness          | 0.78 / 0.63             | 0.85 / 0.74                    | 0.87 / 0.77                    |
-| List price for 60 replies | $0.03                   | $0.94                          | $0.93                          |
+| Dimension        | Haiku 5.5, old rubric | Opus 5.5, old rubric | Opus 5.5, current rubric |
+| ---------------- | --------------------- | -------------------- | ------------------------ |
+| Civility         | 0.90 / 0.80           | 0.97 / 0.93          | 0.97 / 0.93              |
+| Relevance        | 0.93 / 0.46           | 0.93 / 0.63          | 0.97 / 0.78              |
+| Reasoning        | 0.52 / 0.36           | 0.67 / 0.53          | 0.80 / 0.71              |
+| Constructiveness | 0.78 / 0.63           | 0.85 / 0.74          | 0.80 / 0.64              |
+| Price, 60 replies | $0.03                | $0.94                | $1.01                    |
 
-**Opus agrees with itself** across the two runs on 97% (civility), 98%
-(relevance), 93% (reasoning) and 92% (constructiveness) of replies, so the
-gaps above are mostly real disagreement with the reference, not randomness.
+"Old rubric" = before rules 7–9, which the labeling run (section 6) used. All
+columns are scored against the revised reference labels. The current-rubric
+run is in `quality-labels/eval-claude-opus-5-5-low/`. Earlier runs were
+removed from the repo to keep it small.
 
-**Choice:** Opus 5.5 for the labeling run. It is clearly better on the two
-hard dimensions. Haiku is about 30× cheaper and equal on civility, so it is a
-reasonable choice if only civility is needed.
+- **Run-to-run variation:** a second Opus run on the old rubric agreed with
+  the first on 92–98% of replies per dimension, so differences of a few
+  points between columns are noise.
+- **Model choice:** Opus. It's clearly better on the two hard dimensions.
+  Haiku is about 30× cheaper and nearly as good on civility.
+- **Relevance kappa looks low but isn't alarming.** 56 of 60 reference labels
+  are 2, and kappa punishes disagreement hard when one label dominates.
 
-**Relevance kappa looks low but isn't alarming.** 57 of 60 reference labels
-are 2, and kappa penalizes disagreement heavily when one label dominates. The
-exact agreement (92–98%) is the more meaningful number. It also means
-relevance barely separates comments on CGA-CMV.
+## 5. Where the LLM disagrees
 
-## 5. Where the LLM disagrees (error review)
+Counts are for Opus with the current rubric. Re-running `evaluate --reuse`
+writes each disagreement, with the reference note and the LLM's rationale,
+to `disagreements.csv` (gitignored).
 
-Disagreements for each run are saved as `disagreements.csv` in each
-`quality-labels/eval-*` folder, with the reference note and the LLM's
-rationale side by side.
+- **Civility (2 of 60).** #7 implies the other user is a bigot; the reference
+  treats that as a personal attack and Opus scores it one point milder. #42, a
+  polite exit, Opus scores 1 as "somewhat dismissive".
+- **Relevance (2).** Opus marks side arguments as 1 where the reference gives 2.
+- **Reasoning (12).** Mostly the 1-vs-2 line, in both directions: where "some
+  support" ends and "clear reasons" begin is the most subjective call in the
+  rubric. Two involve N/A, including #51, a reaction with no claim that Opus
+  scores 0.
+- **Constructiveness (12).** Opus scores higher in 9: it gives 2 to a
+  counterpoint with one reason or example, where the reference wants more
+  support.
 
-**Civility (4 of 60, Opus).**
+**What the rubric changes fixed.** With the old rubric, 10 of Opus's 20
+reasoning disagreements were questions or remarks about the exchange that it
+scored 0 or 1 where the reference says N/A; Haiku did this even more. Rules 7
+and 9 removed nearly all of them.
 
-- #7 and #30 were flagged as borderline when the reference labels were made
-  (implying someone is a bigot; "salty bitch" aimed at a generic "you"). Opus
-  scored each one point milder.
-- #42, a polite exit from the discussion, was scored 1 by Opus for being
-  "somewhat dismissive".
-- **#37 is a reference-label error.** Calling the Koch brothers "Super Evil"
-  insults people outside the conversation, which rule 6 caps at civility 1.
-  Opus applied the rule; the reference label (2) did not.
-
-**Reasoning (16 of 60, Opus run 1).** Two patterns:
-
-- **Questions scored 0 instead of N/A (5 cases).** The LLM treats pointed
-  questions as implied claims with no support. Haiku did this even more,
-  which explains most of its low reasoning score.
-- **1 vs. 2 on thin support (8 cases), in both directions.** Where "some
-  support" ends and "clear reasons" begin is the most subjective line in the
-  rubric.
-
-**Relevance (5 of 60, Opus).** Always one point lower than the reference:
-Opus marks side arguments and tangents as 1 where the reference gave 2.
-
-**Constructiveness (9 of 60, Opus).** No consistent direction (5 higher, 4
-lower).
+**Considered and not adopted: a rule that any supported counterpoint gets
+constructiveness 2.** Applied to every reference label it would put 77% of
+replies at 2 and make constructiveness nearly a copy of "reasoning is at
+least 1". Separating the two would mean redefining constructiveness around
+what a reply adds rather than how well it's supported; that should be tested
+on fresh replies.
 
 ## 6. Labeling run
 
-**Status (2026-11-21): partial.** The run uses the Claude Code plan's usage
-limit, which stopped it twice. So far **1,582 of 5,134 replies** (311
-conversations) are labeled with no outstanding failures. It's resumable, so
-re-running the command below continues it. Numbers below are from the partial
-set and will change slightly when the run finishes.
+**Status: partial, 1,582 of 5,089 replies** (311 conversations), stopped
+twice by the Claude plan's usage limit. These labels used the old rubric
+(prompt version not recorded). The run is resumable, but resuming now would
+mix two rubric versions in one file.
+
+- **Sample:** 1,000 whole conversations (whole, for conversation-level
+  averages), drawn as matched civil/derailed pairs from all three splits,
+  minus the 11 pairs that contain a reference reply. Those pairs share a
+  thread, often the parent comment, with a reference reply. They're dropped
+  after sampling so existing labels stay valid, leaving 989 conversations and
+  5,089 replies.
+- **Command:** `python scripts/label_quality.py label --conversations 1000 --model claude-opus-5-5`
+- **Output:** `data/local/quality_labels/llm_labels-claude-opus-5-5.csv`
+  (gitignored: IDs, split, derailed flag, scores and rationale).
+- **Relabeling with the current rubric:** `label --only <old file> --out
+  <new file>` relabels exactly the replies in an older file into a new one
+  (full command in the script's docstring).
 
 | Dimension | 0 | 1 | 2 | N/A |
 |---|---|---|---|---|
@@ -152,93 +188,77 @@ set and will change slightly when the run finishes.
 
 **Sanity check at scale:** replies in derailed conversations average civility
 1.47 (n = 851) vs. 1.65 in civil ones (n = 731), and score 0 more than twice
-as often (5.4% vs. 2.2%). That's the expected direction, and matches the
-reference-set check in section 2.
-
-- **Sample:** 1,000 whole conversations (5,134 replies), drawn as matched
-  civil/derailed pairs from all three splits, excluding the 60 reference
-  replies. Whole conversations are needed for conversation-level averages.
-- **Command:** `python scripts/label_quality.py label --conversations 1000 --model claude-opus-5-5`
-- **Output:** `data/local/quality_labels/llm_labels-claude-opus-5-5.csv`
-  (gitignored; holds IDs, split, derailed flag, scores and rationale).
+as often (5.4% vs. 2.2%).
 
 ## 7. Lightweight scorer (first version)
 
-The LLM is too slow and usage-hungry to score every comment the pipeline sees,
-so a cheap model is trained on the LLM labels and called from the pipeline.
+The LLM is too slow and costly to score every comment the pipeline sees, so a
+cheap model is trained on the LLM labels.
 
 - **Code:** `artifacts/quality_scorer.py` (`QualityScorer`, `score_comments`),
   trained by `scripts/train_quality_scorer.py`, tested in
   `tests/test_quality_scorer.py`.
 - **Model:** per dimension, ridge regression on TF-IDF word 1–2 grams of the
   reply plus five simple features (length, question marks, second-person
-  words, TF-IDF similarity to parent and to thread start). Outputs a 0–2 float
-  per dimension, `reasoning_na_prob` for "no claim", and `overall_score` (mean
-  of civility, reasoning, constructiveness; relevance left out, see below).
-- **Training data:** the 1,251 Opus labels available on 2026-11-21 (233
-  conversations). Ridge strength chosen by 5-fold cross-validation on the LLM
-  labels, grouped by CGA-CMV pair. The 60 reference replies were **not** used
-  for training or tuning.
-- **Saved model:** `data/local/quality_scorer.joblib` (gitignored; retrain
-  with the script).
+  words, similarity to the parent and the thread start). Outputs a 0–2 score
+  per dimension, `reasoning_na_prob`, and `overall_score` (mean of civility,
+  reasoning and constructiveness).
+- **Training data:** the 1,251 Opus labels available on 2026-11-21, old
+  rubric. Ridge strength chosen by cross-validation grouped by CGA-CMV pair.
+  These results predate the held-out-pair fix (section 6), which the training
+  script now applies; retrain to update them.
+- **Saved model:** `data/local/quality_scorer.joblib` (gitignored).
 
-**Results on the 60 reference replies** (MAE = mean absolute error on the 0–2
-scale, lower is better; "predict mean" = MAE of always guessing the average,
-for scale; reasoning excludes the 11 N/A references):
+**Results on the 60 reference replies** (MAE on the 0–2 scale, lower is
+better; "median guess" = always guessing the median training label, the best
+constant for MAE; reasoning excludes the 15 N/A references; Opus = current
+rubric):
 
-| Dimension | Scorer MAE | Scorer Spearman | Predict-mean MAE | Opus MAE | Opus Spearman |
+| Dimension | Scorer MAE | Scorer Spearman | Median-guess MAE | Opus MAE | Opus Spearman |
 |---|---|---|---|---|---|
-| Civility | 0.47 | 0.33 | 0.53 | 0.07 | 0.90 |
-| Relevance | 0.10 | 0.30 | 0.10 | 0.08 | 0.58 |
-| Reasoning | 0.46 | 0.50 | 0.51 | 0.20 | 0.72 |
-| Constructiveness | 0.48 | 0.47 | 0.60 | 0.15 | 0.81 |
+| Civility | 0.49 | 0.26 | **0.43** | 0.03 | 0.96 |
+| Relevance | 0.11 | 0.38 | **0.07** | 0.03 | 0.80 |
+| Reasoning | 0.52 | 0.39 | 0.53 | 0.22 | 0.70 |
+| Constructiveness | 0.50 | 0.46 | 0.57 | 0.20 | 0.74 |
 
-Reasoning N/A was called correctly for 80% of replies (Opus: 90%).
-Cross-validated against the LLM labels the numbers are similar (civility MAE
-0.46 / Spearman 0.36; reasoning 0.40 / 0.69; constructiveness 0.42 / 0.57), so
-the scorer is not overfitting the reference set. It just hasn't learned much yet.
+Bold = the median guess beats the scorer. Reasoning N/A was called correctly
+for 77% of replies (Opus: 97%). Cross-validated against the LLM labels the
+numbers are similar, so the scorer isn't overfitting; it ranks replies
+somewhat but hasn't learned much yet.
 
-**Error analysis** (`reports/quality-labels/scorer/scorer_errors.csv`; 22 of
-60 replies are off by at least 0.75 on some dimension):
+**Error analysis** (`quality-labels/scorer/scorer_errors.csv`; 25 of 60
+replies are off by at least 0.75 on some dimension):
 
-- **Pulled toward the middle.** Scores cluster around 1.2–1.9. Clear personal
-  attacks (reference civility 0) get about 1.2–1.3, and some plainly civil
-  replies get about 1.2. Ridge regression on about 1,250 examples, most of them
-  civil, does this.
-- **Civility needs meaning, not words.** The missed attacks are implied ("implies
-  the other user is a bigot"), not profanity. Word counts can't see them.
-- **Short concessions and questions** ("thanks, fair point", probing questions)
-  are under-scored on constructiveness. They're short, and short replies are
-  usually low-effort in the training data.
+- **Pulled toward the middle.** Scores cluster around 1.2–1.9; clear personal
+  attacks get about 1.2–1.3.
+- **Civility needs meaning, not words.** The missed attacks are implied
+  ("implies the other user is a bigot"), not profanity.
+- **Short concessions and questions** are under-scored on constructiveness,
+  since short replies are usually low-effort in the training data.
 
 **Tried and not kept:** sentence embeddings (all-MiniLM-L6-v2,
-all-mpnet-base-v2) in place of TF-IDF. Cross-validated MAE was within about
-0.03 of TF-IDF on every dimension, so they don't justify a 100–400 MB model
-download in the pipeline.
+all-mpnet-base-v2) instead of TF-IDF were within about 0.03 MAE on every
+dimension, not worth a 100–400 MB download.
 
-**Relevance should be dropped or merged.** 94% of LLM labels and 57 of 60
-reference labels are 2. Neither the LLM (kappa 0.51) nor the scorer (no better
-than predicting the mean) separates the rare 1s reliably. That's too little
-variation to be a useful score on CGA-CMV. The scorer still outputs it, but
-`overall_score` leaves it out.
+**Relevance should be dropped or merged.** 94% of LLM labels and 56 of 60
+reference labels are 2, too little variation to be useful on CGA-CMV. The
+scorer still outputs it, but `overall_score` leaves it out.
 
-**Next:** retrain once the labeling run finishes (about 4× the data). If
-civility is still weak, combine with the baseline civility model from Task 6
-(trained on moderator removals) or fine-tune a small transformer.
+**Next:** retrain on labels from the current rubric. If civility stays weak,
+combine with the Task 6 civility baseline or fine-tune a small transformer.
 
 ## 8. Limitations and next steps
 
-- **The 60 aren't a perfectly clean held-out set.** They were used to compare
-  rubric v1 against v2 (section 4), and Claude Opus drafted them before human
-  review. A freshly hand-labeled batch would give a cleaner agreement number.
-- **Data-sharing permission still to confirm.** The issue asks to confirm we
-  may send Reddit text to an external LLM; this has not been recorded yet.
-- **60 replies is small.** One reply is about 1.7 percentage points of exact
-  agreement.
-- **Only CGA-CMV.** All replies are from r/changemyview arguments. Other
-  sources (Coarse Discourse, GitHub, Discord) may need rubric changes,
-  especially relevance.
-- **Effort was `low`.** Higher effort may improve reasoning agreement at a
-  higher cost. That's untested.
-- **For Task #6:** the LLM labels can train a cheaper model to predict rubric
-  scores, or be averaged into conversation-level quality features.
+- **The 60 aren't a clean held-out set.** Claude drafted them before review,
+  they were used to compare rubric versions, rules 7–9 were written from
+  them, and several labels were corrected after an LLM run pointed at them
+  (each against a written rule). Treat them as a development set; a fresh
+  batch labeled blind by two people would give an agreement number to cite.
+- **Data-sharing permission still to confirm** for sending Reddit text to an
+  external LLM.
+- **60 replies is small:** one reply is about 1.7 points of exact agreement.
+- **Only CGA-CMV.** Other sources (Coarse Discourse, GitHub, Discord) may
+  need rubric changes, especially relevance.
+- **Effort was `low`.** Higher effort is untested.
+- **For Task #6:** rubric scores averaged per conversation are a natural
+  feature.
