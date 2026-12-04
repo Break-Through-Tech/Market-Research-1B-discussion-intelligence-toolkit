@@ -15,8 +15,8 @@ HOW TO FILL IT IN
 -----------------
 Replace the body of `run` with a real implementation. Keep the contract:
 take a Conversation, enrich it, return it. Suggested home for output is
-`conversation.metadata["retrieval"]`, or `Report.claims[*].evidence` once
-Task #4's report schema exists.
+`conversation.metadata["retrieval"]`. A claim's citations in the report schema
+(`discussion_intelligence.report`, #37) are the answer key for Recall@k.
 """
 
 from __future__ import annotations

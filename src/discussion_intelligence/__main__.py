@@ -18,7 +18,7 @@ from __future__ import annotations
 import sys
 
 from . import __version__
-from .pipeline import default_stages
+from .pipeline import default_stages, missing_models
 from .stages.base import StageNotImplementedError
 
 
@@ -47,6 +47,12 @@ def main(argv: list[str] | None = None) -> int:
             status = "ready"
         print(f"  {stage.name:<12} {status}")
 
+    missing = missing_models()
+    if missing:
+        print()
+        print("Left out because their model file is missing (see reports/pipeline-components.md):")
+        for name, path in missing.items():
+            print(f"  {name:<12} {path}")
     print()
     print("Analyze a thread from Python:")
     print("    from discussion_intelligence import analyze")

@@ -24,6 +24,8 @@ class EmbeddingStage(Stage):
         batch_size: Texts encoded per forward pass.
         skip_empty: Leave `embedding` as None for blank or deleted comments
             rather than embedding an empty string.
+        revision: Hugging Face commit of the model. Defaults to the revision
+            frozen in reports/pipeline-components.json for the default model.
     """
 
     name = "embedding"
@@ -34,7 +36,13 @@ class EmbeddingStage(Stage):
         *,
         batch_size: int = 64,
         skip_empty: bool = True,
+        revision: str | None = None,
     ) -> None:
+        from ..models import embedding_revision
+
+        if revision is None and model_name == DEFAULT_MODEL:
+            revision = embedding_revision()
+        self.revision = revision
         self.model_name = model_name
         self.batch_size = batch_size
         self.skip_empty = skip_empty
@@ -49,7 +57,7 @@ class EmbeddingStage(Stage):
             from embeddings import SentenceTransformerEmbedder
 
             self._embedder = SentenceTransformerEmbedder(
-                self.model_name, batch_size=self.batch_size
+                self.model_name, batch_size=self.batch_size, revision=self.revision
             )
         return self._embedder
 
@@ -69,3 +77,6 @@ class EmbeddingStage(Stage):
 
         conversation.metadata.setdefault("embedding_model", self.model_name)
         return conversation
+
+    def describe(self) -> dict:
+        return {"model": self.model_name, "revision": self.revision}

@@ -12,14 +12,18 @@ WHAT EXISTS ALREADY
 * `artifacts/llm_access_guide.md` covers model access for this stage: local
   open-weight models first (Qwen2.5-7B-Instruct on a free Colab T4), API
   fallbacks only for faster iteration.
-* `Claim` and `Evidence` in `discussion_intelligence.report` are the shapes to
-  emit, pending Task #4's final report schema.
+* The report schema (#37) is in `discussion_intelligence.report`: emit
+  `Theme` objects, each with a summary and up to five `Claim`s, every one
+  citing comments with exact quotes. `check_grounding` verifies them.
+* Themes come from `ClusteringStage` (`utterance.metadata["cluster"]`), and
+  `utterance.quality_score` ranks each theme's comments: pick the strongest
+  claims from the top 10 (issue #36).
 
 HOW TO FILL IT IN
 -----------------
-Replace the body of `run`. Keep the contract. Write claims to
-`conversation.metadata["synthesis"]` or, once the report schema is settled,
-have the pipeline carry them onto `Report.claims`.
+Replace the body of `run`. Keep the contract. Write the themes to
+`conversation.metadata[THEMES_KEY]` (`from ..report import THEMES_KEY`);
+`build_report` puts them on the `Report`.
 
 The guide is explicit that synthesis stays separate from classification: do not
 reuse the discourse classifier here.
@@ -40,5 +44,5 @@ class SynthesisStage(Stage):
         raise StageNotImplementedError(
             "Grounded LLM synthesis is not built yet (Task #7, owner: Daniel). "
             "See artifacts/llm_access_guide.md for model access, and "
-            "discussion_intelligence.report.Claim/Evidence for the output shape."
+            "discussion_intelligence.report.Theme/Claim/Citation for the output shape."
         )

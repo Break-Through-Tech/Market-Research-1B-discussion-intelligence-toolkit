@@ -3,9 +3,10 @@
 Writes `utterance.discourse_act`: question, answer, agreement, disagreement,
 elaboration, and so on.
 
-Not in `default_stages()`, because it needs a fine-tuned checkpoint that is not
-committed to the repository. Construct it with a checkpoint path and pass it to
-`analyze()`.
+The checkpoint is the parent-context model frozen in issue #36, kept out of
+Git (about 255 MB). `default_stages()` includes this stage when the checkpoint
+is at `data/local/discourse_transformer/parent_context/best`; its folder hash is
+checked against `reports/pipeline-components.json` before loading.
 
 Parent context: PR #24 (Daniel) showed that giving the model the comment being
 replied to raises test macro F1 from 0.4996 to 0.5766. A checkpoint records
@@ -26,7 +27,8 @@ class DiscourseStage(Stage):
 
     Args:
         checkpoint: Directory holding a fine-tuned checkpoint and its
-            `discourse_settings.json`.
+            `discourse_settings.json`. Defaults to the frozen checkpoint.
+        verify: Check the checkpoint's folder hash against the manifest.
         batch_size: Utterances per forward pass.
         device: Torch device override; defaults to CUDA when available.
     """
@@ -35,12 +37,16 @@ class DiscourseStage(Stage):
 
     def __init__(
         self,
-        checkpoint: str | Path,
+        checkpoint: str | Path | None = None,
         *,
         batch_size: int = 32,
         device: str | None = None,
+        verify: bool = True,
     ) -> None:
-        self.checkpoint = Path(checkpoint)
+        from ..models import DEFAULT_PATHS
+
+        self.checkpoint = Path(checkpoint) if checkpoint is not None else DEFAULT_PATHS["discourse"]
+        self.verify = verify
         self.batch_size = batch_size
         self.device = device
         self._model = None
@@ -48,11 +54,9 @@ class DiscourseStage(Stage):
     @property
     def model(self):
         if self._model is None:
-            if not self.checkpoint.is_dir():
-                raise FileNotFoundError(
-                    f"No discourse checkpoint at {self.checkpoint}. "
-                    "Train one with scripts/train_discourse_transformer.py."
-                )
+            from ..models import verified_path
+
+            verified_path("discourse", self.checkpoint, verify=self.verify)
             from .._compat import ensure_artifacts_importable
 
             ensure_artifacts_importable()
@@ -84,3 +88,7 @@ class DiscourseStage(Stage):
 
         conversation.metadata["discourse_checkpoint"] = str(self.checkpoint)
         return conversation
+
+    def describe(self) -> dict:
+        return {"model": "DistilBERT, parent context", "checkpoint": self.checkpoint.name,
+                "hash_checked": self.verify}

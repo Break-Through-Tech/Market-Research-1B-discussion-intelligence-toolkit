@@ -130,10 +130,12 @@ class SentenceTransformerEmbedder:
     Embeddings are L2-normalized: cosine similarity is a plain dot product.
     """
 
-    def __init__(self, model_name: str, batch_size: int = 64, device: str | None = None):
+    def __init__(self, model_name: str, batch_size: int = 64, device: str | None = None,
+                 revision: str | None = None):
         self.model_name = model_name
         self.batch_size = batch_size
         self.device = device
+        self.revision = revision  # Hugging Face commit; pins the weights against upstream changes
         self._model = None
 
     @property
@@ -141,7 +143,7 @@ class SentenceTransformerEmbedder:
         if self._model is None:
             from sentence_transformers import SentenceTransformer
 
-            self._model = SentenceTransformer(self.model_name, device=self.device)
+            self._model = SentenceTransformer(self.model_name, device=self.device, revision=self.revision)
         return self._model
 
     @property
