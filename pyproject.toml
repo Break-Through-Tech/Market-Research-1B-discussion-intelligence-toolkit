@@ -8,6 +8,7 @@ description = "Turn long asynchronous discussions into structured, evidence-link
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic>=2.6.0",
     "convokit>=4.1.2",
     # Imported directly by the package and by artifacts/, so declared directly
     # rather than relied on as convokit's transitive dependencies.

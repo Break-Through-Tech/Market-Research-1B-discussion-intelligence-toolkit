@@ -9,7 +9,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'artifacts'))
 from clustering import (
     NOISE_LABEL, ClusterInput, attach_text, cluster_corpus, cluster_summary,
-    cluster_thread, filter_by_length, kmeans_baseline, load_corpus_vectors,
+    cluster_thread, cluster_thread_kmeans, filter_by_length, kmeans_baseline, load_corpus_vectors,
     reduce_dimensions, representative_examples, score_clusters, thread_inputs,
 )
 from embeddings import save_cache
@@ -158,6 +158,18 @@ class TestClustering(unittest.TestCase):
         vectors, _ = make_blobs(n_per_blob=4)
         labels = cluster_thread(vectors[:8], distance_threshold=0.5)
         self.assertEqual(len(set(labels)), 2)
+
+    def test_thread_kmeans_finds_the_number_of_topics(self):
+        vectors, truth = make_blobs(n_per_blob=10)
+        labels = cluster_thread_kmeans(vectors)
+        self.assertEqual(len(set(labels)), 3)
+        for blob in range(3):
+            self.assertEqual(len(set(labels[truth == blob])), 1)
+
+    def test_thread_kmeans_gives_small_threads_one_theme(self):
+        vectors, _ = make_blobs(n_per_blob=3)  # 9 comments: too few for two themes of 5
+        self.assertEqual(set(cluster_thread_kmeans(vectors)), {0})
+        self.assertEqual(len(cluster_thread_kmeans(np.zeros((0, 3)))), 0)
 
     def test_kmeans_baseline_returns_requested_k(self):
         vectors, _ = make_blobs()

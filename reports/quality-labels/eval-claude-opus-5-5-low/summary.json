@@ -1,0 +1,55 @@
+{
+  "model": "claude-opus-5-5",
+  "effort": "low",
+  "backend": "claude-code",
+  "prompt_ids": [
+    "59fc845f8b39"
+  ],
+  "labeled_at": [
+    "2026-12-03T22:32:11+00:00",
+    "2026-12-03T22:33:07+00:00"
+  ],
+  "analyzed_on": "2026-12-03",
+  "labels": "reports/quality-labels/human_reviewed_60.csv",
+  "n_labels": 60,
+  "status_counts": {
+    "ok": 60
+  },
+  "usage_totals": {
+    "list_price_usd": 1.0071543999999995
+  },
+  "agreement": [
+    {
+      "dimension": "civility",
+      "n": 60,
+      "n_unscored": 0,
+      "exact": 0.9666666666666667,
+      "kappa": 0.9341383095499451,
+      "within_one": 1.0
+    },
+    {
+      "dimension": "relevance",
+      "n": 60,
+      "n_unscored": 0,
+      "exact": 0.9666666666666667,
+      "kappa": 0.7826086956521738,
+      "within_one": 1.0
+    },
+    {
+      "dimension": "reasoning",
+      "n": 60,
+      "n_unscored": 0,
+      "exact": 0.8,
+      "kappa": 0.7142857142857143,
+      "within_one": 1.0
+    },
+    {
+      "dimension": "constructiveness",
+      "n": 60,
+      "n_unscored": 0,
+      "exact": 0.8,
+      "kappa": 0.6370967741935483,
+      "within_one": 1.0
+    }
+  ]
+}

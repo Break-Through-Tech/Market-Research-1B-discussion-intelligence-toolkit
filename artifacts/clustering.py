@@ -254,6 +254,37 @@ def cluster_thread(vectors: np.ndarray, distance_threshold: float = 0.6) -> np.n
     ).fit_predict(vectors)
 
 
+def cluster_thread_kmeans(
+    vectors: np.ndarray,
+    max_k: int = 8,
+    min_per_theme: int = 5,
+    seed: int = 0,
+) -> np.ndarray:
+    """KMeans for one thread, with the number of themes chosen per thread.
+
+    The pipeline's clustering choice (reports/pipeline-components.md). Tries
+    k = 2 .. min(max_k, n // min_per_theme) and keeps the k with the highest
+    cosine silhouette. A fixed distance cutoff (`cluster_thread`) doesn't
+    transfer between threads: with bge-small, the median distance between
+    comments of one thread ranged from 0.18 to 0.34 on the longest Coarse
+    Discourse threads, so a cutoff of 0.6 put almost every comment in one
+    group and 0.2 left 13–72% unassigned. Threads too small for two themes
+    of `min_per_theme` comments get a single theme (all zeros).
+    """
+    from sklearn.metrics import silhouette_score
+
+    vectors = np.asarray(vectors)
+    best, best_score = np.zeros(len(vectors), dtype=int), -1.0
+    for k in range(2, min(max_k, len(vectors) // min_per_theme) + 1):
+        labels = KMeans(n_clusters=k, n_init=10, random_state=seed).fit_predict(vectors)
+        if len(set(labels)) < 2:
+            continue
+        score = silhouette_score(vectors, labels, metric="cosine")
+        if score > best_score:
+            best, best_score = labels, score
+    return best
+
+
 # ---------------------------------------------------------------------------
 # Scoring and inspection
 # ---------------------------------------------------------------------------

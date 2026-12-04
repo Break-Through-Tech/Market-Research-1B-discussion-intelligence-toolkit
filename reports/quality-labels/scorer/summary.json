@@ -1,0 +1,138 @@
+{
+  "date": "2026-12-04",
+  "llm_labels": "data/local/quality_labels/llm_labels-claude-opus-5-5-v1.2.csv",
+  "llm_prompt_ids": {
+    "59fc845f8b39": 1479
+  },
+  "n_dropped_same_pair_as_human": 0,
+  "n_train": 1479,
+  "n_train_conversations": 298,
+  "n_test_human": 60,
+  "alpha": 1.0,
+  "cv_mae_by_alpha": {
+    "1.0": 0.3448893529773937,
+    "3.0": 0.3483408453956838,
+    "10.0": 0.3538894763407916
+  },
+  "baseline_training_medians": {
+    "civility": 2.0,
+    "relevance": 2.0,
+    "reasoning": 1.0,
+    "constructiveness": 2.0
+  },
+  "model_path": "data/local/quality_scorer.joblib",
+  "scorer_vs_human": [
+    {
+      "dimension": "civility",
+      "n": 60,
+      "mae": 0.4868094472941721,
+      "mae_rounded": 0.4,
+      "spearman": 0.23316502245418627,
+      "mae_baseline": 0.43333333333333335,
+      "na_accuracy": NaN
+    },
+    {
+      "dimension": "relevance",
+      "n": 60,
+      "mae": 0.13824828090783364,
+      "mae_rounded": 0.06666666666666667,
+      "spearman": 0.3054925373227379,
+      "mae_baseline": 0.06666666666666667,
+      "na_accuracy": NaN
+    },
+    {
+      "dimension": "reasoning",
+      "n": 45,
+      "mae": 0.5303421011260709,
+      "mae_rounded": 0.4666666666666667,
+      "spearman": 0.34132636366220004,
+      "mae_baseline": 0.5333333333333333,
+      "na_accuracy": 0.8666666666666667
+    },
+    {
+      "dimension": "constructiveness",
+      "n": 60,
+      "mae": 0.5088172057039131,
+      "mae_rounded": 0.4666666666666667,
+      "spearman": 0.41260442296326805,
+      "mae_baseline": 0.5666666666666667,
+      "na_accuracy": NaN
+    }
+  ],
+  "scorer_cv_vs_llm": [
+    {
+      "dimension": "civility",
+      "n": 1479,
+      "mae": 0.4434066958021207,
+      "mae_rounded": 0.37187288708586885,
+      "spearman": 0.36738212581872376,
+      "mae_baseline": 0.3941891891891892,
+      "na_accuracy": NaN
+    },
+    {
+      "dimension": "relevance",
+      "n": 1479,
+      "mae": 0.13441988238212269,
+      "mae_rounded": 0.07707910750507099,
+      "spearman": 0.27768127992005437,
+      "mae_baseline": 0.07645671094823639,
+      "na_accuracy": NaN
+    },
+    {
+      "dimension": "reasoning",
+      "n": 1288,
+      "mae": 0.3824555075156195,
+      "mae_rounded": 0.29891304347826086,
+      "spearman": 0.6628472194591877,
+      "mae_baseline": 0.48482057093823094,
+      "na_accuracy": 0.8431372549019608
+    },
+    {
+      "dimension": "constructiveness",
+      "n": 1479,
+      "mae": 0.4192753262097118,
+      "mae_rounded": 0.33400946585530766,
+      "spearman": 0.5245036321462622,
+      "mae_baseline": 0.45509848831882727,
+      "na_accuracy": NaN
+    }
+  ],
+  "llm_vs_human": [
+    {
+      "dimension": "civility",
+      "n": 60,
+      "mae": 0.03333333333333333,
+      "mae_rounded": 0.03333333333333333,
+      "spearman": 0.9637820998510099,
+      "mae_baseline": 0.43333333333333335,
+      "na_accuracy": NaN
+    },
+    {
+      "dimension": "relevance",
+      "n": 60,
+      "mae": 0.03333333333333333,
+      "mae_rounded": 0.03333333333333333,
+      "spearman": 0.8017837257372732,
+      "mae_baseline": 0.06666666666666667,
+      "na_accuracy": NaN
+    },
+    {
+      "dimension": "reasoning",
+      "n": 45,
+      "mae": 0.2222222222222222,
+      "mae_rounded": 0.2222222222222222,
+      "spearman": 0.7002748428503528,
+      "mae_baseline": 0.5333333333333333,
+      "na_accuracy": 0.9666666666666667
+    },
+    {
+      "dimension": "constructiveness",
+      "n": 60,
+      "mae": 0.2,
+      "mae_rounded": 0.2,
+      "spearman": 0.736852469890326,
+      "mae_baseline": 0.5666666666666667,
+      "na_accuracy": NaN
+    }
+  ]
+}
