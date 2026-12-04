@@ -1,0 +1,139 @@
+{
+  "date": "2026-11-21",
+  "llm_labels": "data/local/quality_labels/llm_labels-claude-opus-5-5.csv",
+  "n_train": 1251,
+  "n_train_conversations": 233,
+  "n_test_human": 60,
+  "alpha": 1.0,
+  "cv_mae_by_alpha": {
+    "1.0": 0.34577487737534146,
+    "3.0": 0.3493408559900413,
+    "10.0": 0.35466117254404944
+  },
+  "model_path": "data/local/quality_scorer.joblib",
+  "scorer_vs_human": [
+    {
+      "dimension": "civility",
+      "n": 60,
+      "mae": 0.48955,
+      "mae_rounded": 0.45,
+      "spearman": 0.2598770118650541,
+      "mae_baseline": 0.43333333333333335,
+      "na_accuracy": NaN
+    },
+    {
+      "dimension": "relevance",
+      "n": 60,
+      "mae": 0.11318333333333332,
+      "mae_rounded": 0.06666666666666667,
+      "spearman": 0.3784323518486238,
+      "mae_baseline": 0.06666666666666667,
+      "na_accuracy": NaN
+    },
+    {
+      "dimension": "reasoning",
+      "n": 45,
+      "mae": 0.5178222222222222,
+      "mae_rounded": 0.4888888888888889,
+      "spearman": 0.3900170867558745,
+      "mae_baseline": 0.5333333333333333,
+      "na_accuracy": 0.7666666666666667
+    },
+    {
+      "dimension": "constructiveness",
+      "n": 60,
+      "mae": 0.50445,
+      "mae_rounded": 0.48333333333333334,
+      "spearman": 0.4592023624392964,
+      "mae_baseline": 0.5666666666666667,
+      "na_accuracy": NaN
+    }
+  ],
+  "scorer_cv_vs_llm": [
+    {
+      "dimension": "civility",
+      "n": 1251,
+      "mae": 0.46111659610056016,
+      "mae_rounded": 0.36850519584332536,
+      "spearman": 0.36175481058217107,
+      "na_accuracy": NaN,
+      "mae_baseline": null
+    },
+    {
+      "dimension": "relevance",
+      "n": 1251,
+      "mae": 0.10734025378335607,
+      "mae_rounded": 0.058353317346123104,
+      "spearman": 0.2364944583189694,
+      "na_accuracy": NaN,
+      "mae_baseline": null
+    },
+    {
+      "dimension": "reasoning",
+      "n": 1193,
+      "mae": 0.3983812749886644,
+      "mae_rounded": 0.3352891869237217,
+      "spearman": 0.6935376805845368,
+      "na_accuracy": 0.9072741806554756,
+      "mae_baseline": null
+    },
+    {
+      "dimension": "constructiveness",
+      "n": 1251,
+      "mae": 0.41626138462878526,
+      "mae_rounded": 0.3413269384492406,
+      "spearman": 0.5724283731787431,
+      "na_accuracy": NaN,
+      "mae_baseline": null
+    }
+  ],
+  "llm_vs_human": [
+    {
+      "dimension": "civility",
+      "n": 60,
+      "mae": 0.03333333333333333,
+      "mae_rounded": 0.03333333333333333,
+      "spearman": 0.9637820998510099,
+      "mae_baseline": 0.43333333333333335,
+      "na_accuracy": NaN
+    },
+    {
+      "dimension": "relevance",
+      "n": 60,
+      "mae": 0.03333333333333333,
+      "mae_rounded": 0.03333333333333333,
+      "spearman": 0.8017837257372732,
+      "mae_baseline": 0.06666666666666667,
+      "na_accuracy": NaN
+    },
+    {
+      "dimension": "reasoning",
+      "n": 45,
+      "mae": 0.2222222222222222,
+      "mae_rounded": 0.2222222222222222,
+      "spearman": 0.7002748428503528,
+      "mae_baseline": 0.5333333333333333,
+      "na_accuracy": 0.9666666666666667
+    },
+    {
+      "dimension": "constructiveness",
+      "n": 60,
+      "mae": 0.2,
+      "mae_rounded": 0.2,
+      "spearman": 0.736852469890326,
+      "mae_baseline": 0.5666666666666667,
+      "na_accuracy": NaN
+    }
+  ],
+  "reference_labels_revised": "2026-12-03",
+  "baseline_training_medians": {
+    "civility": 2.0,
+    "relevance": 2.0,
+    "reasoning": 1.0,
+    "constructiveness": 2.0
+  },
+  "baseline_source": "Read from the label distribution in the report (section 6), because the training labels were not available when this summary was refreshed on 2026-12-03; scorer_cv_vs_llm has no baseline until retrained.",
+  "llm_prompt_ids": {
+    "unrecorded": 1251
+  }
+}
