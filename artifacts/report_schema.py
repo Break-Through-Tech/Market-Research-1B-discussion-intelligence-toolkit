@@ -1,29 +1,29 @@
 """
-Report schema: what `analyze(threads)` returns (issue #37).
+Report schema: what `analyze(thread)` returns (issue #37).
 
-A report has themes found across all its threads. Each theme has a short
-summary and its strongest claims, and every summary and claim cites the
-comments it rests on. A conversation-health section gives each thread's
-derailment-risk band. Components are the ones frozen in
+A report covers one thread. It groups the thread's comments into themes;
+each theme has a short summary and its strongest claims, and every summary
+and claim cites the comments it rests on. A conversation-health section
+gives the thread's derailment-risk band. Components are the ones frozen in
 `reports/pipeline-components.md` (#36).
 
 Grounding is checkable, which is the point of the design:
 
   * A `Citation` names a comment by ID and quotes it exactly. The schema's own
-    validators check that the report is internally consistent (every cited
-    thread is listed, counts add up); `check_grounding` checks the report
-    against the source conversations (every cited comment exists, is not
+    validators check that the report is internally consistent (counts add
+    up, a comment sits in one theme); `check_grounding` checks the report
+    against the source conversation (every cited comment exists, is not
     deleted, and contains its quote). Synthesis (#39) can therefore be
     tested automatically: a made-up citation fails.
   * The citations of a claim are the answer key for retrieval (#38):
     Recall@k is the share of a claim's cited comments that retrieval returns
     in its top k.
 
-Privacy: the report never contains usernames. Citations carry comment and
-thread IDs, a short quote (at most 300 characters) and optionally the
-author's role; the linked comment shows the name to anyone who needs it.
-Speaker counts (`n_speakers` on themes and claims) show whether a view comes
-from many people or a few prolific ones.
+Privacy: the report never contains usernames. Citations carry the comment
+ID, a short quote (at most 300 characters) and optionally the author's role;
+the linked comment shows the name to anyone who needs it. Speaker counts
+(`n_speakers` on themes and claims) show whether a view comes from many
+people or a few prolific ones.
 
 `Report.model_json_schema()` gives a JSON Schema that synthesis can use for
 structured LLM output.
@@ -39,7 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from schema import Conversation
 
-REPORT_SCHEMA_VERSION = "0.1"
+REPORT_SCHEMA_VERSION = "0.2"
 MAX_QUOTE_CHARS = 300
 MAX_CLAIMS_PER_THEME = 5
 Band = Literal["low", "medium", "high"]
@@ -48,7 +48,7 @@ Band = Literal["low", "medium", "high"]
 SpeakerRole = Literal["original_poster", "maintainer", "contributor", "participant"]
 HEALTH_NOTE = (
     "Derailment risk comes from a model trained on r/changemyview only "
-    "(test ROC AUC 0.67). Treat bands as a coarse signal, not a verdict."
+    "(test ROC AUC 0.67). Treat the band as a coarse signal, not a verdict."
 )
 
 
@@ -58,7 +58,6 @@ class Citation(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     utterance_id: str = Field(description="Canonical ID of the cited comment")
-    conversation_id: str = Field(description="Canonical ID of the thread it belongs to")
     quote: str = Field(
         min_length=1,
         max_length=MAX_QUOTE_CHARS,
@@ -87,7 +86,7 @@ class Claim(BaseModel):
 
 
 class Theme(BaseModel):
-    """A group of related comments across the report's threads."""
+    """A group of related comments in the thread."""
 
     id: str = Field(description="Stable within the report, e.g. 'theme-03'")
     label: str = Field(min_length=1, max_length=80, description="Short name, e.g. 'Pricing complaints'")
@@ -95,7 +94,6 @@ class Theme(BaseModel):
     summary_citations: list[Citation] = Field(min_length=1)
     comment_ids: list[str] = Field(min_length=1, description="Every comment assigned to the theme")
     n_speakers: int = Field(ge=1, description="Distinct authors of the theme's comments")
-    n_conversations: int = Field(ge=1, description="Threads the theme's comments come from")
     share_of_comments: float = Field(ge=0.0, le=1.0, description="Theme comments / clustered comments")
     discourse_acts: dict[str, int] = Field(
         default_factory=dict, description="Count of the theme's comments per discourse act"
@@ -122,39 +120,28 @@ class Theme(BaseModel):
             yield from claim.citations
 
 
-class ThreadHealth(BaseModel):
-    conversation_id: str
+class ConversationHealth(BaseModel):
+    """The thread's derailment-risk band (the MVP conversation-health signal)."""
+
     band: Band
     risk: float = Field(ge=0.0, le=1.0, description="Model probability; show the band, not this")
-
-
-class ConversationHealth(BaseModel):
-    """Derailment-risk band for each thread (the MVP conversation-health signal)."""
-
     model: str = Field(description="Component name and version, e.g. 'derailment-risk-mvp'")
-    threads: list[ThreadHealth]
     note: str = HEALTH_NOTE
-
-    @property
-    def band_counts(self) -> dict[str, int]:
-        counts = {"low": 0, "medium": 0, "high": 0}
-        for thread in self.threads:
-            counts[thread.band] += 1
-        return counts
 
 
 class ConversationRef(BaseModel):
-    """A thread the report covers."""
+    """The thread the report covers."""
 
     id: str
     source: str
     title: str | None = None
     url: str | None = None
     n_comments: int = Field(ge=0)
+    n_speakers: int = Field(ge=0)
 
 
 class Report(BaseModel):
-    """The output of the pipeline for one set of threads."""
+    """The output of the pipeline for one thread."""
 
     schema_version: str = REPORT_SCHEMA_VERSION
     title: str = Field(min_length=1)
@@ -163,7 +150,7 @@ class Report(BaseModel):
         default_factory=dict,
         description="Component versions used, from reports/pipeline-components.json",
     )
-    conversations: list[ConversationRef] = Field(min_length=1)
+    conversation: ConversationRef
     n_clustered_comments: int = Field(
         ge=0, description="Comments long enough to be clustered (15+ words)"
     )
@@ -171,21 +158,12 @@ class Report(BaseModel):
     health: ConversationHealth | None = None
     limitations: list[str] = Field(default_factory=list)
 
-    @property
-    def n_comments(self) -> int:
-        return sum(c.n_comments for c in self.conversations)
-
     def citations(self) -> Iterator[Citation]:
         for theme in self.themes:
             yield from theme.citations()
 
     @model_validator(mode="after")
     def _consistent(self) -> "Report":
-        thread_ids = [c.id for c in self.conversations]
-        if len(set(thread_ids)) != len(thread_ids):
-            raise ValueError("conversation IDs must be unique")
-        known = set(thread_ids)
-
         theme_ids = [t.id for t in self.themes]
         if len(set(theme_ids)) != len(theme_ids):
             raise ValueError("theme IDs must be unique")
@@ -193,29 +171,20 @@ class Report(BaseModel):
         themed = [cid for t in self.themes for cid in t.comment_ids]
         if len(set(themed)) != len(themed):
             raise ValueError("a comment belongs to at most one theme")
+        if self.n_clustered_comments > self.conversation.n_comments:
+            raise ValueError("n_clustered_comments exceeds the thread's comment count")
         if len(themed) > self.n_clustered_comments:
             raise ValueError("themes hold more comments than n_clustered_comments")
         for theme in self.themes:
-            if self.n_clustered_comments and abs(
-                theme.share_of_comments - theme.n_comments / self.n_clustered_comments
-            ) > 0.005:
+            if abs(theme.share_of_comments - theme.n_comments / self.n_clustered_comments) > 0.005:
                 raise ValueError(f"{theme.id}: share_of_comments does not match its comment count")
-            if theme.n_conversations > len(known):
-                raise ValueError(f"{theme.id}: n_conversations exceeds the report's threads")
-
-        for citation in self.citations():
-            if citation.conversation_id not in known:
-                raise ValueError(f"citation of {citation.utterance_id} names unknown thread {citation.conversation_id}")
-
-        if self.health is not None:
-            health_ids = [t.conversation_id for t in self.health.threads]
-            if len(set(health_ids)) != len(health_ids) or not set(health_ids) <= known:
-                raise ValueError("health threads must be unique and listed in conversations")
+            if theme.n_speakers > self.conversation.n_speakers:
+                raise ValueError(f"{theme.id}: n_speakers exceeds the thread's speakers")
         return self
 
 
 # ---------------------------------------------------------------------------
-# Grounding against the source conversations
+# Grounding against the source conversation
 # ---------------------------------------------------------------------------
 
 _QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
@@ -225,38 +194,32 @@ def _normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text.translate(_QUOTES)).strip()
 
 
-def check_grounding(report: Report, conversations: Iterable[Conversation]) -> list[str]:
+def check_grounding(report: Report, conversation: Conversation) -> list[str]:
     """Problems with the report's evidence; an empty list means it is grounded.
 
-    Checks that every cited comment exists in the named thread, is not
-    deleted, contains its quote (ignoring whitespace and curly quotes) and,
-    if marked as by the original poster, is; that every themed comment
-    exists; and that speaker counts match the comments' authors.
+    Checks that the report is about `conversation`; that every cited comment
+    is in it, is not deleted, contains its quote (ignoring whitespace and
+    curly quotes) and, if marked as by the original poster, is; that every
+    themed comment exists; and that speaker counts match the comments'
+    authors.
     """
-    by_id = {}
-    thread_of = {}
-    poster_of = {}
-    for conversation in conversations:
-        poster_of[conversation.id] = conversation.root().speaker_id if conversation.utterances else None
-        for utterance in conversation.utterances:
-            by_id[utterance.id] = utterance
-            thread_of[utterance.id] = conversation.id
-
     problems = []
+    if report.conversation.id != conversation.id:
+        problems.append(f"report is about {report.conversation.id}, not {conversation.id}")
+    by_id = {u.id: u for u in conversation.utterances}
+    poster = conversation.root().speaker_id if conversation.utterances else None
+
     for citation in report.citations():
         utterance = by_id.get(citation.utterance_id)
         if utterance is None:
             problems.append(f"{citation.utterance_id}: cited comment not found")
             continue
-        if thread_of[citation.utterance_id] != citation.conversation_id:
-            problems.append(f"{citation.utterance_id}: not in thread {citation.conversation_id}")
         if utterance.is_deleted:
             problems.append(f"{citation.utterance_id}: cited comment is deleted")
         texts = [_normalize(t) for t in (utterance.text, utterance.text_clean) if t]
         if not any(_normalize(citation.quote) in text for text in texts):
             problems.append(f"{citation.utterance_id}: quote not found in the comment")
-        if (citation.speaker_role == "original_poster"
-                and utterance.speaker_id != poster_of[thread_of[citation.utterance_id]]):
+        if citation.speaker_role == "original_poster" and utterance.speaker_id != poster:
             problems.append(f"{citation.utterance_id}: marked original_poster but is not")
 
     def authors(ids: Iterable[str]) -> int:
@@ -278,9 +241,9 @@ def check_grounding(report: Report, conversations: Iterable[Conversation]) -> li
     return problems
 
 
-def assert_grounded(report: Report, conversations: Iterable[Conversation]) -> Report:
+def assert_grounded(report: Report, conversation: Conversation) -> Report:
     """Raise ValueError listing every grounding problem; return the report if there are none."""
-    problems = check_grounding(report, conversations)
+    problems = check_grounding(report, conversation)
     if problems:
         raise ValueError("report is not grounded:\n" + "\n".join(problems))
     return report
@@ -295,7 +258,6 @@ __all__ = [
     "Report",
     "SpeakerRole",
     "Theme",
-    "ThreadHealth",
     "assert_grounded",
     "check_grounding",
 ]
