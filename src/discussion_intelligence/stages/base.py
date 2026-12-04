@@ -1,0 +1,83 @@
+"""The stage contract — the one rule every pipeline component follows.
+
+THE CONTRACT
+------------
+A stage takes a `Conversation`, enriches it, and returns it.
+
+    Conversation -> [stage] -> Conversation
+
+That is the whole interface. It is not invented here: `artifacts/schema.py`
+already says so. `Utterance` is documented as "Mutable by design. Pipeline
+stages write enrichment fields (`discourse_act`, `quality_score`, `embedding`)
+in place", and those three fields sit in the schema under the comment
+"Enrichment slots (populated by pipeline stages)". This module turns that
+written intent into something components can actually implement.
+
+WHERE TO PUT RESULTS
+--------------------
+* A schema enrichment slot, when one fits: `discourse_act`, `quality_score`,
+  `embedding`. Prefer these. `validate_assignment=True` on `Utterance` means a
+  bad write fails immediately — a `quality_score` of 5.0 raises rather than
+  quietly corrupting a report.
+* `utterance.metadata` or `conversation.metadata` for anything with no slot,
+  namespaced by stage (e.g. `metadata["cluster"]`). Do not add schema fields
+  for a single stage's convenience; the schema is shared with the connector
+  layer and with every other source a future contributor adds.
+
+WRITING A STAGE
+---------------
+Subclass `Stage`, set `name`, implement `run`:
+
+    class MyStage(Stage):
+        name = "my_stage"
+
+        def run(self, conversation: Conversation) -> Conversation:
+            for utterance in conversation.utterances:
+                utterance.metadata["my_stage"] = ...
+            return conversation
+
+Load expensive models in `__init__` (or lazily on first `run`), never per
+utterance. Constructing a stage should stay cheap enough to build a pipeline
+without paying for models that may never run.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+
+from ..schema import Conversation
+
+
+class StageError(RuntimeError):
+    """A stage failed while processing a conversation."""
+
+
+class StageNotImplementedError(NotImplementedError):
+    """A stage exists as a slot in the pipeline but has not been built yet.
+
+    Raised by the placeholder stages for Tasks #6 and #7 so that an incomplete
+    pipeline fails with a message naming the owner and the task, rather than
+    with an obscure attribute error.
+    """
+
+
+class Stage(ABC):
+    """One step in the analysis pipeline."""
+
+    #: Short identifier, used in logs, `Report.stages_run`, and pipeline config.
+    name: str = "stage"
+
+    @abstractmethod
+    def run(self, conversation: Conversation) -> Conversation:
+        """Enrich `conversation` in place and return it.
+
+        Implementations should return the same object they were handed. The
+        return exists so stages read as a chain and so a future stage may
+        return a replacement if it ever needs to.
+        """
+
+    def __call__(self, conversation: Conversation) -> Conversation:
+        return self.run(conversation)
+
+    def __repr__(self) -> str:
+        return f"<{type(self).__name__} name={self.name!r}>"

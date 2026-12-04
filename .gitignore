@@ -26,6 +26,11 @@ __pycache__/
 # Full local datasets and generated handoff bundles
 /data/local/
 
+# Python build artifacts
+dist/
+build/
+*.egg-info/
+
 # Office lock files
 ~$*
 
