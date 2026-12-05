@@ -1,48 +1,85 @@
-"""Synthesis stage — NOT BUILT. Task #7, owner: Daniel, due 11/28.
+"""Synthesis stage — writes each theme's summary and strongest claims with Claude.
 
-THE SLOT
---------
-Generate the report from retrieved evidence, with every major claim citing the
-comment IDs it rests on. "Grounded" means no sentence may assert anything that
-is not in the retrieved evidence — that constraint is what the hallucination
-rate measures.
+Wraps `artifacts/synthesis.py` (issue #39). For every theme from
+`ClusteringStage`, one Claude call writes a label, a summary and up to five
+claims, each citing comments with exact quotes; quotes are checked against the
+comments before anything is kept. The themes go to
+`conversation.metadata[THEMES_KEY]`, where `build_report` picks them up, and a
+record of calls, token use and problems to `conversation.metadata["synthesis"]`.
 
-WHAT EXISTS ALREADY
--------------------
-* `artifacts/llm_access_guide.md` covers model access for this stage: local
-  open-weight models first (Qwen2.5-7B-Instruct on a free Colab T4), API
-  fallbacks only for faster iteration.
-* The report schema (#37) is in `discussion_intelligence.report`: emit
-  `Theme` objects, each with a summary and up to five `Claim`s, every one
-  citing comments with exact quotes. `check_grounding` verifies them.
-* Themes come from `ClusteringStage` (`utterance.metadata["cluster"]`), and
-  `utterance.quality_score` ranks each theme's comments: pick the strongest
-  claims from the top 10 (issue #36).
-
-HOW TO FILL IT IN
------------------
-Replace the body of `run`. Keep the contract. Write the themes to
-`conversation.metadata[THEMES_KEY]` (`from ..report import THEMES_KEY`);
-`build_report` puts them on the `Report`.
-
-The guide is explicit that synthesis stays separate from classification: do not
-reuse the discourse classifier here.
+Needs Anthropic API access: `ant auth login`, or set ANTHROPIC_API_KEY. Without
+it the stage is skipped (reported in `Report.run` and `limitations`), so the
+rest of the pipeline still runs offline. Comment text is sent to the API;
+usernames are not.
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 from ..schema import Conversation
-from .base import Stage, StageNotImplementedError
+from .base import Stage, StageUnavailableError
 
 
 class SynthesisStage(Stage):
-    """Placeholder for grounded LLM synthesis (Task #7, Daniel)."""
+    """Grounded theme summaries and claims (Task #7).
+
+    Args:
+        client: An `anthropic.Anthropic` client (or a stand-in with
+            `messages.create`). Created on first use when None.
+        model: Claude model ID.
+        effort: Reasoning effort, `low` to `max`.
+        shortlist_size: Top comments per theme, by `quality_score`, shown to the model.
+    """
 
     name = "synthesis"
 
+    def __init__(self, client: Any | None = None, *, model: str | None = None,
+                 effort: str | None = None, shortlist_size: int | None = None) -> None:
+        from .._compat import ensure_artifacts_importable
+
+        ensure_artifacts_importable()
+        import synthesis
+
+        self._client = client
+        self.model = model or synthesis.DEFAULT_MODEL
+        self.effort = effort or synthesis.DEFAULT_EFFORT
+        self.shortlist_size = shortlist_size or synthesis.SHORTLIST
+
+    @property
+    def client(self):
+        if self._client is None:
+            try:
+                import anthropic
+
+                self._client = anthropic.Anthropic()
+            except Exception as exc:  # noqa: BLE001 - any setup failure means "can't run here"
+                raise StageUnavailableError(
+                    f"Synthesis needs Anthropic API access (ant auth login, or set ANTHROPIC_API_KEY): {exc}"
+                ) from exc
+        return self._client
+
     def run(self, conversation: Conversation) -> Conversation:
-        raise StageNotImplementedError(
-            "Grounded LLM synthesis is not built yet (Task #7, owner: Daniel). "
-            "See artifacts/llm_access_guide.md for model access, and "
-            "discussion_intelligence.report.Theme/Claim/Citation for the output shape."
-        )
+        import synthesis
+        from ..report import THEMES_KEY
+
+        if not synthesis.themes_from_clusters(conversation):
+            conversation.metadata["synthesis"] = {"status": "skipped", "reason": "no themes to summarize"}
+            return conversation
+        try:
+            import anthropic
+
+            auth_error = anthropic.AuthenticationError
+        except ImportError:  # pragma: no cover - anthropic is a dependency
+            auth_error = ()
+        try:
+            themes, info = synthesis.synthesize(conversation, self.client, model=self.model,
+                                                effort=self.effort, shortlist_size=self.shortlist_size)
+        except auth_error as exc:
+            raise StageUnavailableError(f"Anthropic API access was refused: {exc}") from exc
+        conversation.metadata[THEMES_KEY] = themes
+        conversation.metadata["synthesis"] = {"status": "ok", **info}
+        return conversation
+
+    def describe(self) -> dict:
+        return {"model": self.model, "effort": self.effort, "shortlist_size": self.shortlist_size}
