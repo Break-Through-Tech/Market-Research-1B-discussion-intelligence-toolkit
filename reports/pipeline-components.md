@@ -73,4 +73,22 @@ Short comments ("thanks", "this") carry no topic and form junk groups (notebook 
 ## Sharing the frozen files
 - **Location:** the team Drive folder, private to the team. The repo is public, and the `.joblib` files contain vocabularies built from Reddit text.
 - **Files:** the discourse checkpoint (already on Drive), plus `derailment_risk.joblib` and `quality_scorer.joblib`, to upload next to it.
-- **Loading:** check each file's SHA-256 against `pipeline-components.json` before loading. The `.joblib` files are pickles, which can run code when opened, and need scikit-learn 1.9.1.
+- **Loading:** check each file's SHA-256 against `pipeline-components.json` before loading. The `.joblib` files are pickles, which can run code when opened, and need scikit-learn 1.9.1. The loader does both checks and refuses a mismatch.
+- **Where the pipeline looks:** `--models DIR` on the command line, else the `DISCUSSION_INTELLIGENCE_MODELS` environment variable, else `data/local/` (in a checkout) or `./data/local` (in an installed copy). The manifest ships inside the package, so installed copies check hashes too. `python scripts/check_packaging.py --models data/local` builds and installs the wheel in a fresh environment and runs it outside the repo.
+- **Folder layout** (the folder passed to `--models`; names and nesting must match):
+
+  ```
+  <models folder>/
+  ├── derailment_risk.joblib            # conversation health (1.4 MB)
+  ├── quality_scorer.joblib             # comment quality (1.7 MB)
+  └── discourse_transformer/
+      └── parent_context/
+          └── best/                     # discourse classifier (~255 MB)
+              ├── config.json
+              ├── discourse_settings.json
+              ├── model.safetensors
+              ├── tokenizer.json
+              └── tokenizer_config.json
+  ```
+
+  On Drive the checkpoint sits under an extra `experiment_01/` level; copy `best/` itself into `discourse_transformer/parent_context/`. Add nothing inside `best/`: its hash covers exactly these five files. A missing file only drops its own stage; `discussion-intelligence --models <folder>` lists which stages are ready.

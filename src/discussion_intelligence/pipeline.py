@@ -83,7 +83,7 @@ def default_stages() -> list[Stage]:
     """The stages the packaged pipeline runs by default, in order.
 
     The components frozen in issue #36. Stages whose model file is not at its
-    default path (see `models.DEFAULT_PATHS`) are left out, so `analyze(thread)`
+    default path (see `models.default_path`) are left out, so `analyze(thread)`
     still works on a fresh checkout; `missing_models()` lists what was left
     out. Files that are present are hash-checked when first loaded.
     """
@@ -110,10 +110,10 @@ def default_stages() -> list[Stage]:
 
 def missing_models() -> dict[str, str]:
     """Stage name -> expected model path, for stages left out of `default_stages()`."""
-    from .models import DEFAULT_PATHS, available
+    from .models import available, default_path
 
     stage_of = {"discourse": "discourse", "comment_quality": "quality", "conversation_health": "health"}
-    return {stage_of[name]: str(DEFAULT_PATHS[name]) for name in stage_of if not available(name)}
+    return {stage_of[name]: str(default_path(name)) for name in stage_of if not available(name)}
 
 
 def analyze(

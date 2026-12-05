@@ -117,7 +117,15 @@ Once the package structure exists, common commands should use `uv run`:
 
 ```bash
 uv run pytest
-uv run python -m discussion_intelligence
+uv run discussion-intelligence                     # what the pipeline can run here
+uv run discussion-intelligence <HN URL | thread.json> --models <folder with the Drive model files>
+```
+
+Without cloning, uv can run it straight from GitHub:
+
+```bash
+uvx --from git+https://github.com/Break-Through-Tech/Market-Research-1B-discussion-intelligence-toolkit \
+    discussion-intelligence <thread> --models <folder>
 ```
 
 For Colab, keep notebook setup cells aligned with the locked `uv` environment. If Colab needs one-off install cells before the package is fully scaffolded, mirror every dependency in `pyproject.toml` and refresh `uv.lock` locally so the repo remains reproducible.
@@ -196,7 +204,7 @@ Future artifacts to add:
 
 - final model comparison — **TBD**
 - cluster and retrieval examples — [retrieval report](reports/retrieval/README.md)
-- cited insight-report example — run `python -m discussion_intelligence <thread>` or the [demo notebook](notebooks/12_demo.ipynb)
+- cited insight-report example — run `discussion-intelligence <thread>` or the [demo notebook](notebooks/12_demo.ipynb)
 - final human-review metrics — **TBD**
 
 ## Final Demo Requirements

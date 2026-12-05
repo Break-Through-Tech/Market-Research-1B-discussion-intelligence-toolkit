@@ -132,7 +132,8 @@ class DerailmentRiskModel:
 
     def _reply_summary(self, utterances: list[Utterance]) -> dict[str, float]:
         # Same replies as load_replies' openings: deleted or empty ones carry no text.
-        texts = [u.text_clean for u in utterances if not u.is_deleted and u.text_clean.strip()]
+        # text_clean is optional in the schema; fall back to the raw text.
+        texts = [t for u in utterances if not u.is_deleted and (t := (u.text_clean or u.text or "")).strip()]
         if not texts:
             return {"reply_min_civil": np.nan, "reply_mean_civil": np.nan, "reply_last_civil": np.nan}
         scores = self.reply_model.quality_scores(texts)

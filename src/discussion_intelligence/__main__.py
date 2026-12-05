@@ -1,13 +1,21 @@
-"""Command-line entry point: `python -m discussion_intelligence`.
+"""Command-line entry point: `discussion-intelligence` (or `python -m discussion_intelligence`).
 
-    python -m discussion_intelligence https://news.ycombinator.com/item?id=8863
-    python -m discussion_intelligence thread.json --out my-report/
-    python -m discussion_intelligence            # what the installed pipeline can run
+    discussion-intelligence https://news.ycombinator.com/item?id=8863
+    discussion-intelligence thread.json --out my-report/
+    discussion-intelligence                  # what the installed pipeline can run
+    discussion-intelligence thread.json --models ~/di-models
+
+Without installing (uv):
+
+    uvx --from git+https://github.com/Break-Through-Tech/Market-Research-1B-discussion-intelligence-toolkit discussion-intelligence <thread>
 
 THREAD is a Hacker News story (URL, `hackernews:<id>` or ID) or a JSON file
 holding one standardized Conversation. The command writes `report.md` (to read)
 and `report.json` (the full Report) to `--out`, by default
 `data/local/reports/<thread>/`, which Git ignores: reports quote comments.
+
+Model files are read from `--models DIR`, else the DISCUSSION_INTELLIGENCE_MODELS
+environment variable, else `data/local/` (see reports/pipeline-components.md).
 
 Synthesis and retrieval call Claude (`ant auth login`, or set
 ANTHROPIC_API_KEY); `--no-llm` leaves them out. Without API access they are
@@ -22,6 +30,7 @@ From Python:
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
@@ -36,7 +45,12 @@ DEFAULT_OUT = Path("data/local/reports")
 
 def status() -> int:
     """Print what the installed pipeline can run."""
+    from .models import manifest, models_dir
+
     print(f"discussion-intelligence {__version__}")
+    print(f"models folder: {models_dir()}")
+    if not manifest():
+        print("WARNING: component manifest not found; model files will not be hash-checked.")
     print()
     print("Pipeline stages in the default configuration:")
     for stage in default_stages():
@@ -52,11 +66,12 @@ def status() -> int:
     missing = missing_models()
     if missing:
         print()
-        print("Left out because their model file is missing (see reports/pipeline-components.md):")
+        print("Left out because their model file is missing (see reports/pipeline-components.md;"
+              " point --models or DISCUSSION_INTELLIGENCE_MODELS at the folder holding them):")
         for name, path in missing.items():
             print(f"  {name:<12} {path}")
     print()
-    print("Analyze a thread: python -m discussion_intelligence <Hacker News URL | thread.json>")
+    print("Analyze a thread: discussion-intelligence <Hacker News URL | thread.json> [--models DIR]")
     return 0
 
 
@@ -103,15 +118,25 @@ def main(argv: list[str] | None = None) -> int:
     if argv and argv[0] in {"-h", "--help"}:
         print(__doc__)
         return 0
-    parser = argparse.ArgumentParser(prog="python -m discussion_intelligence", add_help=False)
+    parser = argparse.ArgumentParser(prog="discussion-intelligence", add_help=False)
     parser.add_argument("thread", nargs="?")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--no-llm", action="store_true")
+    parser.add_argument("--models", type=Path, help="folder holding the model files")
     args = parser.parse_args(argv)
+    if args.models is not None:
+        from .models import MODELS_ENV
+
+        os.environ[MODELS_ENV] = str(args.models.expanduser().resolve())
     if args.thread is None:
         return status()
     return run(args.thread, args.out, args.no_llm)
 
 
-if __name__ == "__main__":
+def cli() -> None:
+    """Console-script entry point (`discussion-intelligence`)."""
     raise SystemExit(main())
+
+
+if __name__ == "__main__":
+    cli()

@@ -218,3 +218,32 @@ def test_long_threads_get_at_least_one_theme_per_50_comments():
     assert len(set(cluster_thread_kmeans(vectors))) >= 6  # ceil(300 / 50)
     short = vectors[::10]  # 30 points: the floor doesn't apply
     assert len(set(cluster_thread_kmeans(short))) == 2
+
+
+def test_pickled_models_need_the_manifest_scikit_learn_version(monkeypatch):
+    import sklearn
+
+    from discussion_intelligence import models
+
+    models.check_sklearn_version("discourse")  # not a pickle: never checked
+    monkeypatch.setattr(sklearn, "__version__", "0.0.1")
+    with pytest.raises(models.ModelFileError, match=r"pip install scikit-learn=="):
+        models.check_sklearn_version("conversation_health")
+
+
+def test_models_folder_comes_from_the_environment(monkeypatch, tmp_path):
+    monkeypatch.setenv(models.MODELS_ENV, str(tmp_path))
+    assert models.default_path("conversation_health") == tmp_path / "derailment_risk.joblib"
+    assert not models.available("conversation_health")
+    with pytest.raises(models.ModelFileError, match=models.MODELS_ENV):
+        models.verified_path("conversation_health")
+
+
+def test_missing_manifest_warns(monkeypatch, tmp_path):
+    monkeypatch.setattr(models, "MANIFEST_CANDIDATES", (tmp_path / "nope.json",))
+    models.manifest.cache_clear()
+    try:
+        with pytest.warns(UserWarning, match="NOT be checked"):
+            assert models.manifest() == {}
+    finally:
+        models.manifest.cache_clear()

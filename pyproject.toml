@@ -18,6 +18,10 @@ dependencies = [
     "scikit-learn>=1.4",
 ]
 
+[project.scripts]
+# `discussion-intelligence <thread>`; same as `python -m discussion_intelligence`.
+discussion-intelligence = "discussion_intelligence.__main__:cli"
+
 [project.optional-dependencies]
 # Heavy, stage-specific dependencies stay optional so a plain install remains
 # small enough for a student laptop. Install only what the stages you run need.
@@ -42,6 +46,11 @@ build-backend = "hatchling.build"
 # sys.path — the repo checkout when developing, the installed one otherwise.
 # Once the modules are relocated into the package, drop "artifacts" here.
 packages = ["src/discussion_intelligence", "artifacts"]
+
+[tool.hatch.build.targets.wheel.force-include]
+# The component manifest (#36) ships with the package so an installed copy can
+# hash-check its model files; a checkout reads reports/ directly.
+"reports/pipeline-components.json" = "discussion_intelligence/pipeline-components.json"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
