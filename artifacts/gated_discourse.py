@@ -3,7 +3,7 @@
 Extracted from `notebooks/09_gated_context_discourse_classifier.ipynb` so the
 model can be imported, tested and reused instead of living only in a Colab
 session. Mirrors how `discourse_transformer.py` relates to
-`discourse_transformer_colab.ipynb`.
+`08_discourse_transformer_colab.ipynb`.
 
 The idea: #21 showed parent context raises macro F1 (0.4996 -> 0.5766), but
 context is not equally useful for every comment — a self-contained question
