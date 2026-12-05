@@ -61,6 +61,10 @@ class StageNotImplementedError(NotImplementedError):
     """
 
 
+class StageUnavailableError(StageNotImplementedError):
+    """A built stage can't run here, e.g. no API access. Skipped like a placeholder."""
+
+
 class Stage(ABC):
     """One step in the analysis pipeline."""
 

@@ -12,12 +12,13 @@ Built:
 
 Components frozen in issue #36: reports/pipeline-components.md.
 
-Slots, not yet built:
+    SynthesisStage   - wraps artifacts/synthesis.py           (issue #39; needs API access)
+
+Slot, not yet built:
     RetrievalStage   - Task #6 (Thomas)
-    SynthesisStage   - Task #7 (Daniel)
 """
 
-from .base import Stage, StageError, StageNotImplementedError
+from .base import Stage, StageError, StageNotImplementedError, StageUnavailableError
 from .clustering import ClusteringStage
 from .discourse import DiscourseStage
 from .embedding import EmbeddingStage
@@ -30,6 +31,7 @@ __all__ = [
     "Stage",
     "StageError",
     "StageNotImplementedError",
+    "StageUnavailableError",
     "ClusteringStage",
     "DiscourseStage",
     "EmbeddingStage",

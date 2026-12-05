@@ -57,6 +57,10 @@ def build_report(
               for t in conversation.metadata.get(THEMES_KEY, [])]
 
     limitations = [f"The {name} stage did not run: {reason}" for name, reason in stages_skipped.items()]
+    skipped = conversation.metadata.get("synthesis", {}).get("skipped_themes", [])
+    if skipped:
+        limitations.append(f"{len(skipped)} theme(s) left out: no summary or claim could be grounded "
+                           "in the comments.")
     if not themes:
         limitations.append("No themes yet: synthesis writes them. Comment clusters are on "
                            "utterance.metadata['cluster'].")

@@ -21,7 +21,7 @@ from discussion_intelligence import (
     Utterance,
     analyze,
 )
-from discussion_intelligence.stages import RetrievalStage, SynthesisStage
+from discussion_intelligence.stages import RetrievalStage
 
 
 # ---------------------------------------------------------------------------
@@ -141,13 +141,12 @@ def test_pipeline_rejects_duplicate_stage_names():
 
 
 def test_pipeline_skips_unbuilt_stages_by_default():
-    pipeline = Pipeline([MarkerStage("built"), RetrievalStage(), SynthesisStage()])
+    pipeline = Pipeline([MarkerStage("built"), RetrievalStage()])
     report = pipeline.run(make_conversation())
 
     assert report.run.stages_run == ["built"]
-    assert set(report.run.stages_skipped) == {"retrieval", "synthesis"}
+    assert set(report.run.stages_skipped) == {"retrieval"}
     assert "Task #6" in report.run.stages_skipped["retrieval"]
-    assert "Task #7" in report.run.stages_skipped["synthesis"]
     assert any("retrieval" in limitation for limitation in report.limitations)
 
 
@@ -195,9 +194,9 @@ def test_analyze_rejects_non_conversation_input():
 
 def test_analyze_with_only_unbuilt_stages_still_returns():
     """The pipeline is incomplete today; analyze() must not blow up because of it."""
-    report = analyze(make_conversation(), stages=[RetrievalStage(), SynthesisStage()])
+    report = analyze(make_conversation(), stages=[RetrievalStage()])
     assert report.run.stages_run == []
-    assert len(report.run.stages_skipped) == 2
+    assert len(report.run.stages_skipped) == 1
 
 
 # ---------------------------------------------------------------------------
