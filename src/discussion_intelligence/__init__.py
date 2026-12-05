@@ -20,6 +20,7 @@ from __future__ import annotations
 __version__ = "0.1.0"
 
 from .pipeline import Pipeline, analyze, default_stages, missing_models
+from .stages.retrieval import search
 from .report import Citation, Claim, ConversationHealth, Report, Theme, check_grounding
 from .schema import SCHEMA_VERSION, Conversation, Speaker, Utterance
 from .stages import (
@@ -42,6 +43,7 @@ __all__ = [
     "Pipeline",
     "default_stages",
     "missing_models",
+    "search",
     # Schema
     "Conversation",
     "Utterance",

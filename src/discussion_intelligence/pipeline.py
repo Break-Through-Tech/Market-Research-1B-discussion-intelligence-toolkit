@@ -103,7 +103,8 @@ def default_stages() -> list[Stage]:
         stages.append(QualityStage())
     if available("conversation_health"):
         stages.append(HealthStage())
-    stages += [ClusteringStage(), RetrievalStage(), SynthesisStage()]
+    # Retrieval runs after synthesis: it finds more comments behind each claim.
+    stages += [ClusteringStage(), SynthesisStage(), RetrievalStage()]
     return stages
 
 

@@ -21,7 +21,6 @@ from discussion_intelligence import (
     Utterance,
     analyze,
 )
-from discussion_intelligence.stages import RetrievalStage
 
 
 # ---------------------------------------------------------------------------
@@ -76,6 +75,15 @@ class MarkerStage(Stage):
         for utterance in conversation.utterances:
             utterance.metadata[self.name] = True
         return conversation
+
+
+class PlaceholderStage(Stage):
+    """Stands in for a stage that is not built yet."""
+
+    name = "placeholder"
+
+    def run(self, conversation: Conversation) -> Conversation:
+        raise StageNotImplementedError("Not built yet (Task #99).")
 
 
 class ExplodingStage(Stage):
@@ -141,17 +149,17 @@ def test_pipeline_rejects_duplicate_stage_names():
 
 
 def test_pipeline_skips_unbuilt_stages_by_default():
-    pipeline = Pipeline([MarkerStage("built"), RetrievalStage()])
+    pipeline = Pipeline([MarkerStage("built"), PlaceholderStage()])
     report = pipeline.run(make_conversation())
 
     assert report.run.stages_run == ["built"]
-    assert set(report.run.stages_skipped) == {"retrieval"}
-    assert "Task #6" in report.run.stages_skipped["retrieval"]
-    assert any("retrieval" in limitation for limitation in report.limitations)
+    assert set(report.run.stages_skipped) == {"placeholder"}
+    assert "Task #99" in report.run.stages_skipped["placeholder"]
+    assert any("placeholder" in limitation for limitation in report.limitations)
 
 
 def test_pipeline_can_require_every_stage():
-    pipeline = Pipeline([RetrievalStage()], skip_missing=False)
+    pipeline = Pipeline([PlaceholderStage()], skip_missing=False)
     with pytest.raises(StageNotImplementedError):
         pipeline.run(make_conversation())
 
@@ -194,7 +202,7 @@ def test_analyze_rejects_non_conversation_input():
 
 def test_analyze_with_only_unbuilt_stages_still_returns():
     """The pipeline is incomplete today; analyze() must not blow up because of it."""
-    report = analyze(make_conversation(), stages=[RetrievalStage()])
+    report = analyze(make_conversation(), stages=[PlaceholderStage()])
     assert report.run.stages_run == []
     assert len(report.run.stages_skipped) == 1
 
@@ -210,7 +218,7 @@ def test_module_entry_point_runs(capsys):
     assert main([]) == 0
     out = capsys.readouterr().out
     assert "discussion-intelligence" in out
-    assert "NOT BUILT" in out, "unbuilt stages should be reported honestly"
+    assert "retrieval" in out and "synthesis" in out
 
 
 def test_module_entry_point_help(capsys):

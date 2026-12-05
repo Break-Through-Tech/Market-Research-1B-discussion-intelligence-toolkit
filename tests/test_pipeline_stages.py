@@ -191,14 +191,14 @@ def test_themes_from_synthesis_reach_the_report_and_are_grounded():
 def test_default_stages_leave_out_missing_models(monkeypatch):
     monkeypatch.setattr(models, "available", lambda name: False)
     names = [stage.name for stage in default_stages()]
-    assert names == ["embedding", "clustering", "retrieval", "synthesis"]
+    assert names == ["embedding", "clustering", "synthesis", "retrieval"]
     assert set(missing_models()) == {"discourse", "quality", "health"}
 
 
 def test_default_stages_include_present_models(monkeypatch):
     monkeypatch.setattr(models, "available", lambda name: True)
     names = [stage.name for stage in default_stages()]
-    assert names == ["embedding", "discourse", "quality", "health", "clustering", "retrieval", "synthesis"]
+    assert names == ["embedding", "discourse", "quality", "health", "clustering", "synthesis", "retrieval"]
     assert missing_models() == {}
 
 

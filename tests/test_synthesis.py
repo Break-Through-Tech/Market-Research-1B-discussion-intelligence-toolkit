@@ -152,3 +152,17 @@ def test_without_api_access_the_stage_is_skipped(monkeypatch):
     assert "API access" in report.run.stages_skipped["synthesis"]
     with pytest.raises(StageUnavailableError):
         SynthesisStage().client
+
+
+def test_out_of_credit_skips_the_stage_instead_of_failing():
+    import anthropic
+    import httpx
+
+    class BrokeClient(FakeClient):
+        def create(self, **params):
+            response = httpx.Response(400, request=httpx.Request("POST", "https://api.anthropic.com/v1/messages"))
+            raise anthropic.BadRequestError("Your credit balance is too low to access the Anthropic API.",
+                                            response=response, body=None)
+
+    report = Pipeline([SynthesisStage(BrokeClient())]).run(make_thread())
+    assert "out of credit" in report.run.stages_skipped["synthesis"]
