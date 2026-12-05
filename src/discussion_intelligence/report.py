@@ -1,70 +1,97 @@
-"""The object `analyze()` returns.
+"""The object `analyze()` returns: the report schema from issue #37.
 
-OWNERSHIP NOTE
---------------
-Defining what a report actually contains is **Task #4 (Ravi)**, not Task #5.
-What lives here is the minimum structure needed for `analyze()` to have a
-return type at all, so that the pipeline can be wired and tested before the
-real schema lands.
+The schema lives in `artifacts/report_schema.py` and is re-exported here, like
+`schema.py` re-exports the conversation types. `build_report` assembles a
+`Report` from what the stages wrote on the conversation:
 
-Treat these as placeholders with a stable name, not as the final design. When
-Task #4 is done, the fields below should be replaced by the agreed report
-schema; `analyze()` itself should not need to change.
+  * health from `conversation.metadata["derailment_risk"]` (`HealthStage`);
+  * the number of clustered comments from `conversation.metadata["clustering"]`;
+  * themes from `conversation.metadata[THEMES_KEY]`: a list of `Theme` objects
+    (or dicts) that synthesis (#39) writes. Until synthesis exists the report
+    has no themes, and `limitations` says so; the clusters themselves are on
+    `utterance.metadata["cluster"]`.
+
+`check_grounding(report, conversation)` verifies every citation against the
+thread.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any
+from datetime import datetime, timezone
+from typing import Any, Mapping
 
+from ._compat import ensure_artifacts_importable
 from .schema import Conversation
 
+ensure_artifacts_importable()
 
-@dataclass(frozen=True)
-class Evidence:
-    """One comment cited in support of a claim.
+from report_schema import (  # noqa: E402  (import must follow the sys.path setup)
+    REPORT_SCHEMA_VERSION,
+    Citation,
+    Claim,
+    ConversationHealth,
+    ConversationRef,
+    Report,
+    RunInfo,
+    Theme,
+    assert_grounded,
+    check_grounding,
+)
 
-    Filled in by the retrieval stage (Task #6). `score` is the retrieval
-    similarity, kept so a reader can tell a strong citation from a weak one.
-    """
-
-    utterance_id: str
-    text: str
-    score: float | None = None
-
-
-@dataclass(frozen=True)
-class Claim:
-    """A claim the synthesis stage (Task #7) asserts about the discussion.
-
-    Every claim carries its own evidence: a claim without `evidence` is
-    ungrounded, which is exactly what the hallucination-rate metric measures.
-    """
-
-    text: str
-    evidence: list[Evidence] = field(default_factory=list)
+#: Where synthesis puts the report's themes on the conversation.
+THEMES_KEY = "report_themes"
 
 
-@dataclass
-class Report:
-    """The toolkit's output for a single thread.
+def build_report(
+    conversation: Conversation,
+    *,
+    stages_run: list[str] | None = None,
+    stages_skipped: Mapping[str, str] | None = None,
+    components: Mapping[str, Any] | None = None,
+) -> Report:
+    """Assemble a `Report` from an enriched conversation."""
+    stages_skipped = dict(stages_skipped or {})
+    clustering = conversation.metadata.get("clustering", {})
+    risk = conversation.metadata.get("derailment_risk")
+    themes = [t if isinstance(t, Theme) else Theme.model_validate(t)
+              for t in conversation.metadata.get(THEMES_KEY, [])]
 
-    `conversation` is the enriched Conversation itself — every stage's output
-    is already on it (`discourse_act`, `quality_score`, `embedding`, and
-    `metadata`), so nothing is lost by the summary fields being provisional.
-    """
+    limitations = [f"The {name} stage did not run: {reason}" for name, reason in stages_skipped.items()]
+    if not themes:
+        limitations.append("No themes yet: synthesis writes them. Comment clusters are on "
+                           "utterance.metadata['cluster'].")
 
-    conversation: Conversation
-    claims: list[Claim] = field(default_factory=list)
-    themes: list[dict[str, Any]] = field(default_factory=list)
-    summary: str | None = None
-    stages_run: list[str] = field(default_factory=list)
-    stages_skipped: dict[str, str] = field(default_factory=dict)
+    return Report(
+        title=conversation.title or f"Discussion {conversation.id}",
+        generated_at=datetime.now(timezone.utc),
+        components=dict(components or {}),
+        conversation=ConversationRef(
+            id=conversation.id,
+            source=conversation.source,
+            title=conversation.title,
+            url=conversation.url,
+            n_comments=len(conversation.utterances),
+            n_speakers=len({u.speaker_id for u in conversation.utterances}),
+        ),
+        n_clustered_comments=clustering.get("n_clustered", 0),
+        themes=themes,
+        health=ConversationHealth(band=risk["band"], risk=risk["risk"], model=risk["model"]) if risk else None,
+        limitations=limitations,
+        run=RunInfo(stages_run=list(stages_run or []), stages_skipped=stages_skipped),
+    )
 
-    @property
-    def conversation_id(self) -> str:
-        return self.conversation.id
 
-    def __len__(self) -> int:
-        """Number of utterances analyzed."""
-        return len(self.conversation)
+__all__ = [
+    "REPORT_SCHEMA_VERSION",
+    "THEMES_KEY",
+    "Citation",
+    "Claim",
+    "ConversationHealth",
+    "ConversationRef",
+    "Report",
+    "RunInfo",
+    "Theme",
+    "assert_grounded",
+    "build_report",
+    "check_grounding",
+]

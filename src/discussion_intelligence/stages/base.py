@@ -76,6 +76,10 @@ class Stage(ABC):
         return a replacement if it ever needs to.
         """
 
+    def describe(self) -> dict:
+        """What this stage used (model name, version, file hash), for `Report.components`."""
+        return {}
+
     def __call__(self, conversation: Conversation) -> Conversation:
         return self.run(conversation)
 

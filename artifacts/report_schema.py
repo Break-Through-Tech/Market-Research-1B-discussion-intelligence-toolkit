@@ -39,7 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from schema import Conversation
 
-REPORT_SCHEMA_VERSION = "0.2"
+REPORT_SCHEMA_VERSION = "0.3"
 MAX_QUOTE_CHARS = 300
 MAX_CLAIMS_PER_THEME = 5
 Band = Literal["low", "medium", "high"]
@@ -140,6 +140,15 @@ class ConversationRef(BaseModel):
     n_speakers: int = Field(ge=0)
 
 
+class RunInfo(BaseModel):
+    """Which pipeline stages produced the report."""
+
+    stages_run: list[str] = Field(default_factory=list)
+    stages_skipped: dict[str, str] = Field(
+        default_factory=dict, description="Stage name -> why it did not run"
+    )
+
+
 class Report(BaseModel):
     """The output of the pipeline for one thread."""
 
@@ -157,6 +166,7 @@ class Report(BaseModel):
     themes: list[Theme] = Field(default_factory=list, description="Largest first")
     health: ConversationHealth | None = None
     limitations: list[str] = Field(default_factory=list)
+    run: RunInfo = Field(default_factory=RunInfo)
 
     def citations(self) -> Iterator[Citation]:
         for theme in self.themes:
@@ -256,6 +266,7 @@ __all__ = [
     "ConversationHealth",
     "ConversationRef",
     "Report",
+    "RunInfo",
     "SpeakerRole",
     "Theme",
     "assert_grounded",

@@ -126,10 +126,11 @@ def test_enrichment_slots_validate_on_assignment():
 
 def test_pipeline_runs_stages_in_order():
     pipeline = Pipeline([MarkerStage("first"), MarkerStage("second")])
-    report = pipeline.run(make_conversation())
+    conversation = make_conversation()
+    report = pipeline.run(conversation)
 
-    assert report.stages_run == ["first", "second"]
-    for utterance in report.conversation.utterances:
+    assert report.run.stages_run == ["first", "second"]
+    for utterance in conversation.utterances:  # enriched in place
         assert utterance.metadata["first"] is True
         assert utterance.metadata["second"] is True
 
@@ -143,10 +144,11 @@ def test_pipeline_skips_unbuilt_stages_by_default():
     pipeline = Pipeline([MarkerStage("built"), RetrievalStage(), SynthesisStage()])
     report = pipeline.run(make_conversation())
 
-    assert report.stages_run == ["built"]
-    assert set(report.stages_skipped) == {"retrieval", "synthesis"}
-    assert "Task #6" in report.stages_skipped["retrieval"]
-    assert "Task #7" in report.stages_skipped["synthesis"]
+    assert report.run.stages_run == ["built"]
+    assert set(report.run.stages_skipped) == {"retrieval", "synthesis"}
+    assert "Task #6" in report.run.stages_skipped["retrieval"]
+    assert "Task #7" in report.run.stages_skipped["synthesis"]
+    assert any("retrieval" in limitation for limitation in report.limitations)
 
 
 def test_pipeline_can_require_every_stage():
@@ -169,7 +171,7 @@ def test_run_many_reuses_the_same_stages():
     pipeline = Pipeline([MarkerStage("m")])
     reports = pipeline.run_many([make_conversation(), make_conversation()])
     assert len(reports) == 2
-    assert all(r.stages_run == ["m"] for r in reports)
+    assert all(r.run.stages_run == ["m"] for r in reports)
 
 
 # ---------------------------------------------------------------------------
@@ -180,8 +182,10 @@ def test_run_many_reuses_the_same_stages():
 def test_analyze_returns_a_report():
     report = analyze(make_conversation(), stages=[MarkerStage("m")])
     assert isinstance(report, Report)
-    assert report.conversation_id == "reddit:conv"
-    assert len(report) == 4  # root + 3 replies
+    assert report.conversation.id == "reddit:conv"
+    assert report.conversation.n_comments == 4  # root + 3 replies
+    assert report.title == "Test thread"
+    assert report.themes == [] and report.health is None
 
 
 def test_analyze_rejects_non_conversation_input():
@@ -192,8 +196,8 @@ def test_analyze_rejects_non_conversation_input():
 def test_analyze_with_only_unbuilt_stages_still_returns():
     """The pipeline is incomplete today; analyze() must not blow up because of it."""
     report = analyze(make_conversation(), stages=[RetrievalStage(), SynthesisStage()])
-    assert report.stages_run == []
-    assert len(report.stages_skipped) == 2
+    assert report.run.stages_run == []
+    assert len(report.run.stages_skipped) == 2
 
 
 # ---------------------------------------------------------------------------

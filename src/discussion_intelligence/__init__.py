@@ -19,13 +19,14 @@ from __future__ import annotations
 
 __version__ = "0.1.0"
 
-from .pipeline import Pipeline, analyze, default_stages
-from .report import Claim, Evidence, Report
+from .pipeline import Pipeline, analyze, default_stages, missing_models
+from .report import Citation, Claim, ConversationHealth, Report, Theme, check_grounding
 from .schema import SCHEMA_VERSION, Conversation, Speaker, Utterance
 from .stages import (
     ClusteringStage,
     DiscourseStage,
     EmbeddingStage,
+    HealthStage,
     QualityStage,
     RetrievalStage,
     Stage,
@@ -40,6 +41,7 @@ __all__ = [
     "analyze",
     "Pipeline",
     "default_stages",
+    "missing_models",
     # Schema
     "Conversation",
     "Utterance",
@@ -47,8 +49,11 @@ __all__ = [
     "SCHEMA_VERSION",
     # Report
     "Report",
+    "Theme",
     "Claim",
-    "Evidence",
+    "Citation",
+    "ConversationHealth",
+    "check_grounding",
     # Stages
     "Stage",
     "StageError",
@@ -56,6 +61,7 @@ __all__ = [
     "EmbeddingStage",
     "ClusteringStage",
     "DiscourseStage",
+    "HealthStage",
     "QualityStage",
     "RetrievalStage",
     "SynthesisStage",

@@ -3,9 +3,9 @@
 `Pipeline` runs an ordered list of stages over one conversation. `analyze` is
 the toolkit's front door: hand it a thread, get a `Report` back.
 
-Stage selection is a caller's choice, which is what makes Task #3 ("choose
-which components go into the packaged pipeline") a configuration decision
-rather than a code change.
+Stage selection is a caller's choice. `default_stages()` runs the components
+frozen in issue #36 (reports/pipeline-components.md) whose model files are
+present.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from typing import Iterable, Sequence
 
-from .report import Report
+from .report import Report, build_report
 from .schema import Conversation
 from .stages.base import Stage, StageError, StageNotImplementedError
 
@@ -40,8 +40,10 @@ class Pipeline:
             raise ValueError(f"Stage names must be unique; repeated: {sorted(duplicates)}")
 
     def run(self, conversation: Conversation) -> Report:
-        """Run every stage over `conversation` and return a `Report`."""
-        report = Report(conversation=conversation)
+        """Run every stage over `conversation` (enriching it in place) and return a `Report`."""
+        stages_run: list[str] = []
+        stages_skipped: dict[str, str] = {}
+        components: dict[str, dict] = {}
 
         for stage in self.stages:
             try:
@@ -50,16 +52,17 @@ class Pipeline:
                 if not self.skip_missing:
                     raise
                 logger.info("Skipping stage %r: %s", stage.name, exc)
-                report.stages_skipped[stage.name] = str(exc)
+                stages_skipped[stage.name] = str(exc)
                 continue
             except Exception as exc:  # noqa: BLE001 - re-raised with context below
                 raise StageError(
                     f"Stage {stage.name!r} failed on conversation {conversation.id!r}: {exc}"
                 ) from exc
-            report.stages_run.append(stage.name)
+            stages_run.append(stage.name)
+            components[stage.name] = stage.describe()
 
-        report.conversation = conversation
-        return report
+        return build_report(conversation, stages_run=stages_run,
+                            stages_skipped=stages_skipped, components=components)
 
     def run_many(self, conversations: Iterable[Conversation]) -> list[Report]:
         """Run the pipeline over several conversations.
@@ -77,26 +80,39 @@ class Pipeline:
 
 
 def default_stages() -> list[Stage]:
-    """The stages the packaged pipeline runs by default.
+    """The stages the packaged pipeline runs by default, in order.
 
-    Deliberately conservative: only the components that need no trained
-    checkpoint or API key are included, so `analyze(thread)` works on a fresh
-    checkout. Stages needing a checkpoint (discourse) or a fitted model
-    (quality) are opt-in — construct them and pass them to `analyze`.
-
-    Freezing the real default set is Task #3, a team decision.
+    The components frozen in issue #36. Stages whose model file is not at its
+    default path (see `models.DEFAULT_PATHS`) are left out, so `analyze(thread)`
+    still works on a fresh checkout; `missing_models()` lists what was left
+    out. Files that are present are hash-checked when first loaded.
     """
+    from .models import available
     from .stages.clustering import ClusteringStage
+    from .stages.discourse import DiscourseStage
     from .stages.embedding import EmbeddingStage
+    from .stages.health import HealthStage
+    from .stages.quality import QualityStage
     from .stages.retrieval import RetrievalStage
     from .stages.synthesis import SynthesisStage
 
-    return [
-        EmbeddingStage(),
-        ClusteringStage(),
-        RetrievalStage(),
-        SynthesisStage(),
-    ]
+    stages: list[Stage] = [EmbeddingStage()]
+    if available("discourse"):
+        stages.append(DiscourseStage())
+    if available("comment_quality"):
+        stages.append(QualityStage())
+    if available("conversation_health"):
+        stages.append(HealthStage())
+    stages += [ClusteringStage(), RetrievalStage(), SynthesisStage()]
+    return stages
+
+
+def missing_models() -> dict[str, str]:
+    """Stage name -> expected model path, for stages left out of `default_stages()`."""
+    from .models import DEFAULT_PATHS, available
+
+    stage_of = {"discourse": "discourse", "comment_quality": "quality", "conversation_health": "health"}
+    return {stage_of[name]: str(DEFAULT_PATHS[name]) for name in stage_of if not available(name)}
 
 
 def analyze(
@@ -120,9 +136,9 @@ def analyze(
             raising. Pass False to assert the full pipeline exists.
 
     Returns:
-        A `Report`. `report.conversation` is the enriched thread; every stage's
-        output is on it. `report.stages_run` and `report.stages_skipped` say
-        what actually happened.
+        A `Report` (see `discussion_intelligence.report`). The thread itself is
+        enriched in place, so every stage's output is on `thread`.
+        `report.run` says which stages ran and which were skipped.
     """
     if not isinstance(thread, Conversation):
         raise TypeError(

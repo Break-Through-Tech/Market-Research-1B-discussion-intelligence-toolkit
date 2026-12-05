@@ -1,15 +1,14 @@
-"""Clustering stage — wraps `artifacts/clustering.py` (Tiffany, PR #26).
+"""Clustering stage — groups a thread's comments into themes.
 
-Groups a thread's comments by theme and records the group on each utterance.
+Wraps `cluster_thread_kmeans` in `artifacts/clustering.py`, the choice frozen
+in issue #36 (`reports/pipeline-components.md`, "Clustering"): KMeans within
+the thread, with the number of themes chosen by cosine silhouette. A fixed
+distance cutoff put 97-100% of comments in one theme on long threads.
 
-There is no `cluster` enrichment slot in the schema, so the label goes in
-`utterance.metadata["cluster"]` — the documented home for anything the
-canonical schema does not model.
-
-Honest note: corpus-level KMeans scored silhouette ~0.02 in PR #26, i.e. the
-groups overlapped badly. This stage therefore uses `cluster_thread`, the
-agglomerative per-thread path, which does not require guessing a cluster count
-up front. Clustering quality remains an open problem (see README).
+Only comments of at least `min_words` words are clustered: short ones ("thanks",
+"this") carry no topic. Themes with fewer than `min_theme_size` comments are
+hidden. A comment in a shown theme gets `utterance.metadata["cluster"]` (an
+int); summary counts go to `conversation.metadata["clustering"]`.
 """
 
 from __future__ import annotations
@@ -19,49 +18,68 @@ from .base import Stage
 
 
 class ClusteringStage(Stage):
-    """Cluster one thread's utterances by embedding similarity.
+    """Cluster one thread's comments by embedding similarity.
 
-    Requires `EmbeddingStage` to have run first; utterances without an
-    `embedding` are left unclustered rather than treated as a zero vector.
+    Requires `EmbeddingStage` to have run first; comments without an
+    `embedding` are not clustered.
 
     Args:
-        distance_threshold: Cosine-distance cutoff for merging comments.
-            Model-specific — bge-small's similarities run higher than the other
-            candidates', per the embedding comparison.
-        min_utterances: Threads smaller than this are left unclustered; there
-            is nothing meaningful to group.
+        min_words: Comments shorter than this don't define themes.
+        min_theme_size: Smaller themes are hidden.
+        max_k: Most themes a thread can have.
+        min_per_theme: At most one theme per this many clustered comments.
     """
 
     name = "clustering"
 
-    def __init__(self, *, distance_threshold: float = 0.6, min_utterances: int = 5) -> None:
-        self.distance_threshold = distance_threshold
-        self.min_utterances = min_utterances
+    def __init__(
+        self,
+        *,
+        min_words: int = 15,
+        min_theme_size: int = 3,
+        max_k: int = 8,
+        min_per_theme: int = 5,
+    ) -> None:
+        self.min_words = min_words
+        self.min_theme_size = min_theme_size
+        self.max_k = max_k
+        self.min_per_theme = min_per_theme
 
     def run(self, conversation: Conversation) -> Conversation:
-        embedded = [u for u in conversation.utterances if u.embedding is not None]
-        if len(embedded) < self.min_utterances:
-            conversation.metadata["clustering"] = {
-                "status": "skipped",
-                "reason": f"{len(embedded)} embedded utterances < min_utterances={self.min_utterances}",
-            }
-            return conversation
-
         from .._compat import ensure_artifacts_importable
 
         ensure_artifacts_importable()
         import numpy as np
-        from clustering import cluster_summary, cluster_thread
+        from clustering import cluster_thread_kmeans
+        from text_features import word_count
 
-        vectors = np.asarray([u.embedding for u in embedded], dtype=np.float32)
-        labels = cluster_thread(vectors, distance_threshold=self.distance_threshold)
+        eligible = [
+            u for u in conversation.utterances
+            if u.embedding is not None and not u.is_deleted
+            and word_count(u.text_clean or u.text) >= self.min_words
+        ]
+        summary = {"n_clustered": len(eligible), "min_words": self.min_words}
+        if not eligible:
+            conversation.metadata["clustering"] = {**summary, "status": "skipped",
+                                                   "reason": f"no comments of {self.min_words}+ words"}
+            return conversation
 
-        for utterance, label in zip(embedded, labels):
-            utterance.metadata["cluster"] = int(label)
-
+        vectors = np.asarray([u.embedding for u in eligible], dtype=np.float32)
+        labels = cluster_thread_kmeans(vectors, max_k=self.max_k, min_per_theme=self.min_per_theme)
+        sizes = np.bincount(labels)
+        shown = {int(label) for label, size in enumerate(sizes) if size >= self.min_theme_size}
+        for utterance, label in zip(eligible, labels):
+            if int(label) in shown:
+                utterance.metadata["cluster"] = int(label)
         conversation.metadata["clustering"] = {
+            **summary,
             "status": "ok",
-            "distance_threshold": self.distance_threshold,
-            **cluster_summary(labels),
+            "n_themes": len(shown),
+            "theme_sizes": {int(label): int(sizes[label]) for label in sorted(shown)},
+            "n_hidden": int(sum(size for label, size in enumerate(sizes) if label not in shown)),
         }
         return conversation
+
+    def describe(self) -> dict:
+        return {"method": "KMeans within the thread, k by cosine silhouette",
+                "min_words": self.min_words, "min_theme_size": self.min_theme_size}
