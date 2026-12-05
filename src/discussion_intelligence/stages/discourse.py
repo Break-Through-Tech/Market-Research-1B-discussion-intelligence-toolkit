@@ -43,9 +43,9 @@ class DiscourseStage(Stage):
         device: str | None = None,
         verify: bool = True,
     ) -> None:
-        from ..models import DEFAULT_PATHS
+        from ..models import default_path
 
-        self.checkpoint = Path(checkpoint) if checkpoint is not None else DEFAULT_PATHS["discourse"]
+        self.checkpoint = Path(checkpoint) if checkpoint is not None else default_path("discourse")
         self.verify = verify
         self.batch_size = batch_size
         self.device = device

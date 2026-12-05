@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -138,3 +139,21 @@ class ModelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TextCleanOptionalTest(unittest.TestCase):
+    def test_reply_summary_falls_back_to_raw_text(self):
+        model = DerailmentRiskModel.__new__(DerailmentRiskModel)
+
+        class Reply:
+            def quality_scores(self, texts):
+                self.seen = list(texts)
+                return np.ones(len(texts))
+
+        model.reply_model = Reply()
+        utterances = [SimpleNamespace(is_deleted=False, text_clean=None, text="raw reply"),
+                      SimpleNamespace(is_deleted=False, text_clean="clean reply", text="x"),
+                      SimpleNamespace(is_deleted=False, text_clean=None, text="  ")]
+        summary = model._reply_summary(utterances)
+        self.assertEqual(model.reply_model.seen, ["raw reply", "clean reply"])
+        self.assertEqual(summary["reply_mean_civil"], 1.0)
