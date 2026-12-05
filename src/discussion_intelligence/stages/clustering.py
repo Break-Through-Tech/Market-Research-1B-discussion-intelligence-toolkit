@@ -28,6 +28,7 @@ class ClusteringStage(Stage):
         min_theme_size: Smaller themes are hidden.
         max_k: Most themes a thread can have.
         min_per_theme: At most one theme per this many clustered comments.
+        comments_per_theme: At least one theme per this many clustered comments (long threads).
     """
 
     name = "clustering"
@@ -39,11 +40,13 @@ class ClusteringStage(Stage):
         min_theme_size: int = 3,
         max_k: int = 8,
         min_per_theme: int = 5,
+        comments_per_theme: int | None = 50,
     ) -> None:
         self.min_words = min_words
         self.min_theme_size = min_theme_size
         self.max_k = max_k
         self.min_per_theme = min_per_theme
+        self.comments_per_theme = comments_per_theme
 
     def run(self, conversation: Conversation) -> Conversation:
         from .._compat import ensure_artifacts_importable
@@ -65,7 +68,8 @@ class ClusteringStage(Stage):
             return conversation
 
         vectors = np.asarray([u.embedding for u in eligible], dtype=np.float32)
-        labels = cluster_thread_kmeans(vectors, max_k=self.max_k, min_per_theme=self.min_per_theme)
+        labels = cluster_thread_kmeans(vectors, max_k=self.max_k, min_per_theme=self.min_per_theme,
+                                       comments_per_theme=self.comments_per_theme)
         sizes = np.bincount(labels)
         shown = {int(label) for label, size in enumerate(sizes) if size >= self.min_theme_size}
         for utterance, label in zip(eligible, labels):
@@ -82,4 +86,5 @@ class ClusteringStage(Stage):
 
     def describe(self) -> dict:
         return {"method": "KMeans within the thread, k by cosine silhouette",
-                "min_words": self.min_words, "min_theme_size": self.min_theme_size}
+                "min_words": self.min_words, "min_theme_size": self.min_theme_size,
+                "comments_per_theme": self.comments_per_theme}

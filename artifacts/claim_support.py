@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, Sequence
 
-from report_schema import MAX_QUOTE_CHARS, Citation, Claim, _normalize
+from report_schema import MAX_QUOTE_CHARS, Citation, Claim, _normalize, comment_url
 from retrieval import ThreadIndex
 from schema import Conversation, Utterance
 
@@ -139,7 +139,8 @@ def apply_answer(answer: dict[str, Any], conversation: Conversation, claims: Seq
                 problems.append(f"{ref}: quote not found in {cref}: {quote[:60]!r}")
             elif cid not in {c.utterance_id for c in claim.citations}:
                 role = "original_poster" if by_id[cid].speaker_id == poster else "participant"
-                claim.citations.append(Citation(utterance_id=cid, quote=quote, speaker_role=role))
+                claim.citations.append(Citation(utterance_id=cid, quote=quote, speaker_role=role,
+                                                url=comment_url(conversation, by_id[cid])))
                 added[n].append(cid)
         if added[n]:
             claim.n_speakers = len({by_id[c.utterance_id].speaker_id for c in claim.citations

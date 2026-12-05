@@ -126,7 +126,7 @@
         2,
         8
       ],
-      "k_selection": "cosine silhouette",
+      "k_selection": "cosine silhouette, k >= ceil(n / 50)",
       "min_per_theme": 5,
       "n_init": 10,
       "random_state": 0,
@@ -138,7 +138,8 @@
       "rejected": {
         "thread_agglomerative_0.6": "PR #34 ClusteringStage; one theme for 97-100% of comments on long threads",
         "report_kmeans_k15": "assumed multi-thread reports; analyze() takes one thread"
-      }
+      },
+      "max_comments_per_theme_floor": 50
     }
   }
 }

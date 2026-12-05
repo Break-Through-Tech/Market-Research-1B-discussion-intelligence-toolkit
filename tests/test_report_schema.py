@@ -163,3 +163,17 @@ class GroundingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_comment_url_uses_connector_links_then_reddit_permalinks():
+    from report_schema import comment_url
+
+    conversation = thread()
+    reply = conversation.utterances[1]
+    assert comment_url(conversation, reply) is None  # no link and not Reddit
+    conversation.source, conversation.url = "reddit", "https://www.reddit.com/r/WTF/comments/26vxej/smoke/"
+    reply.source_id = "t1_chv2fao"
+    assert comment_url(conversation, reply) == "https://www.reddit.com/r/WTF/comments/26vxej/smoke/chv2fao/"
+    assert comment_url(conversation, conversation.root()) == conversation.url
+    reply.metadata["url"] = "https://example.com/c/1"
+    assert comment_url(conversation, reply) == "https://example.com/c/1"

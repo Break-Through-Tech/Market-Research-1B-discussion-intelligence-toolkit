@@ -259,12 +259,19 @@ def cluster_thread_kmeans(
     max_k: int = 8,
     min_per_theme: int = 5,
     seed: int = 0,
+    comments_per_theme: int | None = 50,
 ) -> np.ndarray:
     """KMeans for one thread, with the number of themes chosen per thread.
 
     The pipeline's clustering choice (reports/pipeline-components.md). Tries
-    k = 2 .. min(max_k, n // min_per_theme) and keeps the k with the highest
-    cosine silhouette. A fixed distance cutoff (`cluster_thread`) doesn't
+    k = k_min .. min(max_k, n // min_per_theme) and keeps the k with the highest
+    cosine silhouette, where k_min = max(2, ceil(n / comments_per_theme)).
+
+    Why the floor: on long Hacker News threads (236-353 clustered comments)
+    silhouette is low for every k (0.06-0.19) and mostly falls as k grows, so
+    without a floor it picks k = 2 almost always, and synthesis, which reads
+    the top 10 comments per theme, sees only 20 comments. Threads under
+    2 x comments_per_theme comments are unaffected. A fixed distance cutoff (`cluster_thread`) doesn't
     transfer between threads: with bge-small, the median distance between
     comments of one thread ranged from 0.18 to 0.34 on the longest Coarse
     Discourse threads, so a cutoff of 0.6 put almost every comment in one
@@ -275,7 +282,9 @@ def cluster_thread_kmeans(
 
     vectors = np.asarray(vectors)
     best, best_score = np.zeros(len(vectors), dtype=int), -1.0
-    for k in range(2, min(max_k, len(vectors) // min_per_theme) + 1):
+    k_max = min(max_k, len(vectors) // min_per_theme)
+    k_min = max(2, -(-len(vectors) // comments_per_theme)) if comments_per_theme else 2
+    for k in range(max(2, min(k_min, k_max)), k_max + 1):
         labels = KMeans(n_clusters=k, n_init=10, random_state=seed).fit_predict(vectors)
         if len(set(labels)) < 2:
             continue
