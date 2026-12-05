@@ -1,0 +1,27 @@
+{
+  "note": "Frozen thread list for scripts/validate_pipeline.py (#40). Hacker News: 5 Show HN projects, 3 Ask/Tell HN product or policy threads, 2 long product threads; obituaries and holiday threads left out. Reddit: Coarse Discourse threads with 25+ comments, sampled with seed 0 by the script, excluding the 3 used while building synthesis. The first 5 of each list are the ones for human review.",
+  "hackernews": [
+    "hackernews:43690289",
+    "hackernews:47769796",
+    "hackernews:46541892",
+    "hackernews:45181535",
+    "hackernews:50363461",
+    "hackernews:49008211",
+    "hackernews:44787902",
+    "hackernews:45900425",
+    "hackernews:44883634",
+    "hackernews:42797260"
+  ],
+  "reddit": [
+    "reddit:reddit-coarse-discourse-corpus:conversation:t3_19ctbn",
+    "reddit:reddit-coarse-discourse-corpus:conversation:t3_2unx2q",
+    "reddit:reddit-coarse-discourse-corpus:conversation:t3_376njf",
+    "reddit:reddit-coarse-discourse-corpus:conversation:t3_3wd6xc",
+    "reddit:reddit-coarse-discourse-corpus:conversation:t3_441p1r",
+    "reddit:reddit-coarse-discourse-corpus:conversation:t3_49xcga",
+    "reddit:reddit-coarse-discourse-corpus:conversation:t3_4d7v6k",
+    "reddit:reddit-coarse-discourse-corpus:conversation:t3_cxnga",
+    "reddit:reddit-coarse-discourse-corpus:conversation:t3_fzs1v",
+    "reddit:reddit-coarse-discourse-corpus:conversation:t3_q79zg"
+  ]
+}

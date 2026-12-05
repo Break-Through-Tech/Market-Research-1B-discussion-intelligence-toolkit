@@ -21,6 +21,7 @@ __version__ = "0.1.0"
 
 from .pipeline import Pipeline, analyze, default_stages, missing_models
 from .stages.retrieval import search
+from .render import to_markdown
 from .report import Citation, Claim, ConversationHealth, Report, Theme, check_grounding
 from .schema import SCHEMA_VERSION, Conversation, Speaker, Utterance
 from .stages import (
@@ -44,6 +45,7 @@ __all__ = [
     "default_stages",
     "missing_models",
     "search",
+    "to_markdown",
     # Schema
     "Conversation",
     "Utterance",

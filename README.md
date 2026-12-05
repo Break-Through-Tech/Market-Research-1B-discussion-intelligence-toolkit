@@ -99,7 +99,7 @@ Update this table as responsibilities become clear. Contributions should name co
 - Standardized two labeled corpora under one schema.
 - Established discourse and civility-based quality baselines.
 - Selected BGE-small as the default embedding model.
-- **November integration results: TBD.**
+- **November integration results:** `analyze(thread)` runs all five frozen components and grounded Claude synthesis end to end. On 20 real threads (10 Hacker News, 10 Reddit) every one of 883 citations is verified against its source comment; the health model fails on long threads, as shown in the [validation report](reports/end-to-end-validation.md).
 - **December final evaluation and demo: TBD.**
 
 ## Setup and Installation
@@ -169,9 +169,9 @@ October Task 3.5: [implementation review](reports/parent-context-review.md) and 
 
 | Future experiment              | Result  |
 | ------------------------------ | ------- |
-| Aggregate quality model        | **TBD** |
-| Topic clustering and retrieval | **TBD** |
-| Integrated insight report      | **TBD** |
+| Aggregate quality model        | Rubric + Claude labels + TF-IDF scorer: [quality report](reports/quality-labeling-report.md) |
+| Topic clustering and retrieval | Per-thread KMeans; retrieval Recall@10 0.71–0.75: [retrieval](reports/retrieval/README.md) |
+| Integrated insight report      | 20-thread end-to-end run: [validation report](reports/end-to-end-validation.md) |
 
 ## Evaluation Plan
 
@@ -181,10 +181,10 @@ Use task-specific metrics. Do not rely on generic accuracy alone.
 | ------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | Discourse-act classifier        | Macro F1, per-class F1, confusion matrix                                        | Held-out transformer scores and paired context analysis verified in the [results report](reports/parent-context/README.md) |
 | Civility-based quality baseline | Accuracy, macro F1, ROC AUC, matched-pair accuracy                              | Held-out baseline measured in Notebook 05                                                 |
-| Future aggregate quality scorer | Component metrics; MAE and Spearman correlation against human aggregate ratings | Requires relevance, reasoning, constructiveness, and human-rated validation data; **TBD** |
-| Topic clustering                | Silhouette score and sampled cluster-coherence review                           | Preliminary KMeans silhouette ≈0.02 in Notebook 06; improved method **TBD**               |
-| Retrieval                       | Recall@k on hand-written thread questions                                       | **TBD**                                                                                   |
-| LLM synthesis                   | Claim coverage, evidence-link accuracy, hallucination rate                      | **TBD**                                                                                   |
+| Future aggregate quality scorer | Component metrics; MAE and Spearman correlation against human aggregate ratings | Rubric scorer; Spearman 0.23–0.41 against 60 reviewed replies ([report](reports/quality-labeling-report.md)) |
+| Topic clustering                | Silhouette score and sampled cluster-coherence review                           | Per-thread KMeans with k by silhouette ([decision](reports/pipeline-components.md)); near-duplicate themes on long threads |
+| Retrieval                       | Recall@k on hand-written thread questions                                       | Recall@10 0.71–0.75 on Claude-written questions ([report](reports/retrieval/README.md))   |
+| LLM synthesis                   | Claim coverage, evidence-link accuracy, hallucination rate                      | 0 citation failures in 20 threads; human review pending ([report](reports/end-to-end-validation.md)) |
 
 For the final system, build a small held-out set of manually reviewed threads. Score final reports against human-written insight digests for claim coverage, evidence accuracy, and hallucination rate.
 
@@ -195,8 +195,8 @@ See [Results So Far](#results-so-far) for current metrics. Source notebooks: [01
 Future artifacts to add:
 
 - final model comparison — **TBD**
-- cluster and retrieval examples — **TBD**
-- cited insight-report example — **TBD**
+- cluster and retrieval examples — [retrieval report](reports/retrieval/README.md)
+- cited insight-report example — run `python -m discussion_intelligence <thread>` or the [demo notebook](notebooks/12_demo.ipynb)
 - final human-review metrics — **TBD**
 
 ## Final Demo Requirements

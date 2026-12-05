@@ -206,3 +206,15 @@ def test_components_record_what_each_stage_used():
     report = Pipeline([HealthStage(FakeRiskModel()), QualityStage(FakeScorer())]).run(make_thread(["Root"]))
     assert report.components["health"]["model"] == "derailment-risk-mvp"
     assert "quality_score" in report.components["quality"]
+
+
+def test_long_threads_get_at_least_one_theme_per_50_comments():
+    from clustering import cluster_thread_kmeans
+
+    rng = np.random.default_rng(0)
+    # Two well-separated blobs of 150 points: silhouette alone would pick k = 2.
+    vectors = np.vstack([rng.normal(0, 0.05, (150, 8)) + 1, rng.normal(0, 0.05, (150, 8)) - 1])
+    assert len(set(cluster_thread_kmeans(vectors, comments_per_theme=None))) == 2
+    assert len(set(cluster_thread_kmeans(vectors))) >= 6  # ceil(300 / 50)
+    short = vectors[::10]  # 30 points: the floor doesn't apply
+    assert len(set(cluster_thread_kmeans(short))) == 2

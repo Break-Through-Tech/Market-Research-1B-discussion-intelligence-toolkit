@@ -26,7 +26,7 @@ import json
 from collections import Counter
 from typing import Any, Mapping, Sequence
 
-from report_schema import MAX_CLAIMS_PER_THEME, MAX_QUOTE_CHARS, Citation, Claim, Theme, _normalize
+from report_schema import MAX_CLAIMS_PER_THEME, MAX_QUOTE_CHARS, Citation, Claim, Theme, _normalize, comment_url
 from schema import Conversation, Utterance
 
 DEFAULT_MODEL = "claude-opus-5-5"
@@ -179,7 +179,7 @@ def build_theme(
                 problems.append(f"{where}: quote not found in {ref}: {quote[:60]!r}")
             elif utterance.id not in seen:
                 seen.add(utterance.id)
-                out.append(Citation(utterance_id=utterance.id, quote=quote,
+                out.append(Citation(utterance_id=utterance.id, quote=quote, url=comment_url(conversation, utterance),
                                     speaker_role="original_poster" if utterance.speaker_id == poster else "participant"))
         return out
 

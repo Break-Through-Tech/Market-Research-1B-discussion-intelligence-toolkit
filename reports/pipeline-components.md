@@ -54,7 +54,7 @@ Why: the report shows only a few comments per theme, so the scorer only has to d
 Risk: a strong comment ranked below the cutoff never reaches the LLM. A generous cutoff (10, often the whole theme in one thread) limits this; comparing shortlists against full LLM scoring on a few themes would measure it.
 
 ## Clustering
-**Choice:** KMeans within the thread, with the number of themes chosen per thread by cosine silhouette (`cluster_thread_kmeans` in `artifacts/clustering.py`): k from 2 to 8, at most one theme per 5 comments. Only comments of 15 or more words are clustered; themes with fewer than 3 comments are hidden. Threads with fewer than 10 such comments get a single theme.
+**Choice:** KMeans within the thread, with the number of themes chosen per thread by cosine silhouette (`cluster_thread_kmeans` in `artifacts/clustering.py`): k from 2 to 8, at most one theme per 5 comments and at least one per 50. Only comments of 15 or more words are clustered; themes with fewer than 3 comments are hidden. Threads with fewer than 10 such comments get a single theme.
 
 A report covers one thread (`analyze(thread)`), so themes are found within it. On the longest Coarse Discourse threads (29–41 comments of 15+ words):
 
@@ -63,6 +63,8 @@ A report covers one thread (`analyze(thread)`), so themes are found within it. O
 | Agglomerative, cosine distance 0.6 (#34's `ClusteringStage`) | One theme holding 97–100% of comments in all 16 threads: bge-small rates comments in one thread as very similar |
 | Agglomerative, cosine distance 0.2 | 1–5 themes, but they cover 28–87% of comments: typical distances within a thread range from 0.18 to 0.34, so no single cutoff fits all threads |
 | **KMeans, k chosen by silhouette (chosen)** | 2–5 themes (silhouette 0.11–0.42); after hiding themes under 3 comments, 1–4 shown, covering at least 86% of comments |
+
+**Long threads (added during #40):** on 6 Hacker News threads with 236–353 comments of 15+ words, silhouette was low for every k (0.06–0.19) and mostly fell as k grew, so it chose k = 2 on 5 of them. Synthesis reads the top 10 comments per theme, so 2 themes meant it saw 20 of ~300 comments. The floor of one theme per 50 comments gives these threads 5–8 themes; threads under 100 such comments, including every Coarse Discourse thread, are unchanged.
 
 Short comments ("thanks", "this") carry no topic and form junk groups (notebook 07), so they don't define themes; they can still count toward a theme's totals afterwards.
 **Not yet checked:** whether a person can name the per-thread themes, the test notebook 07 used. Worth a look on a few real target threads.

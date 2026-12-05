@@ -37,7 +37,7 @@ from typing import Any, Iterable, Iterator, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from schema import Conversation
+from schema import Conversation, Utterance
 
 REPORT_SCHEMA_VERSION = "0.3"
 MAX_QUOTE_CHARS = 300
@@ -200,6 +200,21 @@ class Report(BaseModel):
 _QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
 
 
+def comment_url(conversation: Conversation, utterance: Utterance) -> str | None:
+    """A link to the comment: the connector's `metadata["url"]`, else built from the source.
+
+    Reddit: the thread's permalink plus the comment ID (`.../comments/<post>/<slug>/<comment>/`).
+    """
+    if utterance.metadata.get("url"):
+        return str(utterance.metadata["url"])
+    if conversation.source == "reddit" and conversation.url and "/comments/" in conversation.url:
+        if utterance.parent_id is None:
+            return conversation.url
+        comment_id = utterance.source_id.removeprefix("t1_")
+        return f"{conversation.url.rstrip('/')}/{comment_id}/"
+    return None
+
+
 def _normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text.translate(_QUOTES)).strip()
 
@@ -271,4 +286,5 @@ __all__ = [
     "Theme",
     "assert_grounded",
     "check_grounding",
+    "comment_url",
 ]
