@@ -1,0 +1,61 @@
+{
+  "date": "2026-12-04",
+  "corpus": "Coarse Discourse, longest threads",
+  "n_threads": 6,
+  "claim_queries": {
+    "n": 65,
+    "answer_key": "comments the claim cites",
+    "metrics": {
+      "bm25": {
+        "recall@5": 0.9295,
+        "recall@10": 0.9564,
+        "mrr": 0.899
+      },
+      "dense": {
+        "recall@5": 0.8833,
+        "recall@10": 0.9346,
+        "mrr": 0.88
+      },
+      "hybrid": {
+        "recall@5": 0.9449,
+        "recall@10": 0.9615,
+        "mrr": 0.9115
+      }
+    }
+  },
+  "question_queries": {
+    "n": 30,
+    "answer_key": "comments Claude labelled as answering",
+    "mean_relevant": 5.4,
+    "metrics": {
+      "bm25": {
+        "recall@5": 0.4043,
+        "recall@10": 0.5633,
+        "mrr": 0.7139
+      },
+      "dense": {
+        "recall@5": 0.5602,
+        "recall@10": 0.7455,
+        "mrr": 0.8262
+      },
+      "hybrid": {
+        "recall@5": 0.4945,
+        "recall@10": 0.7063,
+        "mrr": 0.767
+      }
+    }
+  },
+  "claim_support": {
+    "candidates": 650,
+    "citations_added": 11,
+    "claims_gaining_citations": 10,
+    "speakers_per_claim_before": 1.29,
+    "speakers_per_claim_after": 1.43,
+    "judge_verdicts": 650,
+    "judge_supporting": 13,
+    "precision_vs_judge": 0.6364,
+    "recall_vs_judge": 0.5385
+  },
+  "judge_model": "claude-opus-5-5",
+  "approx_cost_usd": 1.23
+}

@@ -44,6 +44,8 @@ without paying for models that may never run.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from contextlib import contextmanager
+from typing import Any, Iterator
 
 from ..schema import Conversation
 
@@ -63,6 +65,40 @@ class StageNotImplementedError(NotImplementedError):
 
 class StageUnavailableError(StageNotImplementedError):
     """A built stage can't run here, e.g. no API access. Skipped like a placeholder."""
+
+
+def anthropic_client(purpose: str) -> Any:
+    """A default `anthropic.Anthropic()` client, or StageUnavailableError if there is no API access."""
+    try:
+        import anthropic
+
+        return anthropic.Anthropic()
+    except Exception as exc:  # noqa: BLE001 - any setup failure means "can't run here"
+        raise StageUnavailableError(
+            f"{purpose} needs Anthropic API access (ant auth login, or set ANTHROPIC_API_KEY): {exc}"
+        ) from exc
+
+
+@contextmanager
+def api_access_errors() -> Iterator[None]:
+    """Turn refused API access (bad key, no permission, no credit) into StageUnavailableError.
+
+    The stage is then skipped and reported, as when there is no key at all,
+    instead of failing the whole analysis.
+    """
+    try:
+        import anthropic
+    except ImportError:  # pragma: no cover - anthropic is a dependency
+        yield
+        return
+    try:
+        yield
+    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
+        raise StageUnavailableError(f"Anthropic API access was refused: {exc}") from exc
+    except anthropic.BadRequestError as exc:
+        if "credit balance" not in str(exc).lower():
+            raise
+        raise StageUnavailableError(f"The Anthropic API account is out of credit: {exc}") from exc
 
 
 class Stage(ABC):

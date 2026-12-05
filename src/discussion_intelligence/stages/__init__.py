@@ -13,9 +13,7 @@ Built:
 Components frozen in issue #36: reports/pipeline-components.md.
 
     SynthesisStage   - wraps artifacts/synthesis.py           (issue #39; needs API access)
-
-Slot, not yet built:
-    RetrievalStage   - Task #6 (Thomas)
+    RetrievalStage   - wraps artifacts/retrieval.py           (issue #38; runs after synthesis)
 """
 
 from .base import Stage, StageError, StageNotImplementedError, StageUnavailableError

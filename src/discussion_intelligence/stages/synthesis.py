@@ -18,7 +18,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..schema import Conversation
-from .base import Stage, StageUnavailableError
+from .base import Stage, anthropic_client, api_access_errors
 
 
 class SynthesisStage(Stage):
@@ -49,14 +49,7 @@ class SynthesisStage(Stage):
     @property
     def client(self):
         if self._client is None:
-            try:
-                import anthropic
-
-                self._client = anthropic.Anthropic()
-            except Exception as exc:  # noqa: BLE001 - any setup failure means "can't run here"
-                raise StageUnavailableError(
-                    f"Synthesis needs Anthropic API access (ant auth login, or set ANTHROPIC_API_KEY): {exc}"
-                ) from exc
+            self._client = anthropic_client("Synthesis")
         return self._client
 
     def run(self, conversation: Conversation) -> Conversation:
@@ -66,17 +59,9 @@ class SynthesisStage(Stage):
         if not synthesis.themes_from_clusters(conversation):
             conversation.metadata["synthesis"] = {"status": "skipped", "reason": "no themes to summarize"}
             return conversation
-        try:
-            import anthropic
-
-            auth_error = anthropic.AuthenticationError
-        except ImportError:  # pragma: no cover - anthropic is a dependency
-            auth_error = ()
-        try:
+        with api_access_errors():
             themes, info = synthesis.synthesize(conversation, self.client, model=self.model,
                                                 effort=self.effort, shortlist_size=self.shortlist_size)
-        except auth_error as exc:
-            raise StageUnavailableError(f"Anthropic API access was refused: {exc}") from exc
         conversation.metadata[THEMES_KEY] = themes
         conversation.metadata["synthesis"] = {"status": "ok", **info}
         return conversation
