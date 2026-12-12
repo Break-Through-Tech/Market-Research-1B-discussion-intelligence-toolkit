@@ -43,7 +43,7 @@ def drivers(model: DerailmentRiskModel, conversation) -> list[tuple[str, float, 
     classifier = pipeline.named_steps["classifier"]
     sign = 1 if list(classifier.classes_).index("civil") == 1 else -1  # coef_ is for classes_[1]
     row = _derived(model.conversation_row(conversation))
-    z = pipeline.named_steps["features"].transform(row)[0]
+    z = pipeline.named_steps["features"].transform(row[model.feature_columns])[0]
     effect = -sign * classifier.coef_[0] * z
     order = np.argsort(-np.abs(effect))
     names = model.feature_columns

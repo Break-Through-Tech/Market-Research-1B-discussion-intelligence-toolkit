@@ -129,6 +129,18 @@ class ModelTests(unittest.TestCase):
         self.assertIn(result["band"], BANDS)
         self.assertAlmostEqual(result["risk"], round(self.model.risk(conversation), 4))
 
+    def test_drivers_add_up_to_the_log_odds(self):
+        conversation = self.conversations[-1].model_copy(deep=True)
+        drivers = self.model.drivers(conversation)
+        risk = self.model.risk(conversation)
+        intercept = self.model.conversation_model.pipeline.named_steps["classifier"].intercept_[0]
+        civil_is_positive = list(self.model.conversation_model.pipeline.named_steps["classifier"].classes_)[1] == "civil"
+        log_odds = sum(d["effect"] for d in drivers) + (-intercept if civil_is_positive else intercept)
+        self.assertAlmostEqual(1 / (1 + np.exp(-log_odds)), risk, places=6)
+        self.assertFalse(any(d["input"].startswith("log1p_") for d in drivers))  # log twins merged
+        self.model.annotate(conversation, top=3)
+        self.assertEqual(len(conversation.metadata[METADATA_KEY]["drivers"]), 3)
+
     def test_save_and_load_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = self.model.save(Path(tmp) / "model.joblib")

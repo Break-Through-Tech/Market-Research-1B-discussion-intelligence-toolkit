@@ -46,6 +46,23 @@ METADATA_KEY = "derailment_risk"
 BANDS = ("low", "medium", "high")
 _NON_FEATURES = ("conversation_id", "source_id")
 
+# Plain names for the conversation model's inputs (log-scaled twins share a name).
+INPUT_LABELS = {
+    "n_utterances": "Number of comments", "n_speakers": "Number of people",
+    "max_depth": "Longest reply chain", "mean_depth": "Average reply depth",
+    "max_branching": "Most replies to one comment", "max_width": "Most comments at one reply level",
+    "depth_ratio": "Depth relative to size", "duration_seconds": "How long the thread ran",
+    "median_reply_gap": "Typical time between replies", "mean_reply_gap": "Average time between replies",
+    "min_reply_gap": "Shortest time between replies", "max_reply_gap": "Longest time between replies",
+    "time_to_first_reply": "Time to the first reply", "gap_acceleration": "Replies speeding up",
+    "growth_rate_per_hour": "Comments per hour", "top_speaker_share": "Share from the most active person",
+    "top_two_speaker_share": "Share from the two most active people", "self_reply_count": "Replies to oneself",
+    "utterances_per_speaker": "Comments per person", "reply_min_civil": "Least civil reply",
+    "reply_mean_civil": "Average reply civility", "reply_last_civil": "Civility of the latest reply",
+    "reply_last_minus_min": "Latest reply vs. least civil", "reply_last_minus_mean": "Latest reply vs. average",
+    "reply_mean_minus_min": "Average vs. least civil reply", "reply_last_is_min": "Latest reply is the least civil",
+}
+
 
 class DerailmentRiskModel:
     """Reply civility model + conversation model + risk bands, saved as one file."""
@@ -119,14 +136,43 @@ class DerailmentRiskModel:
         low, high = self.band_edges
         return BANDS[0] if risk < low else BANDS[1] if risk < high else BANDS[2]
 
-    def annotate(self, conversation: Conversation, exclude_final: bool = False) -> Conversation:
-        """Write risk, band and model info to `conversation.metadata[METADATA_KEY]`."""
+    def drivers(self, conversation: Conversation, exclude_final: bool = False) -> list[dict[str, Any]]:
+        """What pushed the risk up or down, largest effect first.
+
+        One entry per input: `effect` is its contribution to the log-odds of
+        derailing (positive raises the risk), `z` how many standard deviations
+        the thread's value sits from the training average. An input and its
+        log-scaled twin (`max_depth`, `log1p_max_depth`) count as one, with
+        their effects added and the larger |z| kept.
+        """
+        pipeline = self.conversation_model.pipeline
+        classifier = pipeline.named_steps["classifier"]
+        sign = 1 if list(classifier.classes_).index("civil") == 1 else -1  # coef_ is for classes_[1]
+        row = _derived(self.conversation_row(conversation, exclude_final))
+        z = pipeline.named_steps["features"].transform(row[self.feature_columns])[0]
+        effect = -sign * classifier.coef_[0] * z
+        merged: dict[str, dict[str, Any]] = {}
+        for name, zi, ei in zip(self.feature_columns, z, effect):
+            base = name.removeprefix("log1p_")
+            entry = merged.setdefault(base, {"input": base, "label": INPUT_LABELS.get(base, base.replace("_", " ")),
+                                             "effect": 0.0, "z": 0.0})
+            entry["effect"] += float(ei)
+            if abs(zi) > abs(entry["z"]):
+                entry["z"] = float(zi)
+        return sorted(merged.values(), key=lambda e: -abs(e["effect"]))
+
+    def annotate(self, conversation: Conversation, exclude_final: bool = False, top: int = 6) -> Conversation:
+        """Write risk, band, model info and the top drivers to `conversation.metadata[METADATA_KEY]`."""
         risk = self.risk(conversation, exclude_final)
+        drivers = self.drivers(conversation, exclude_final)
         conversation.metadata[METADATA_KEY] = {
             "risk": round(risk, 4),
             "band": self.band(risk),
+            "band_edges": [round(e, 4) for e in self.band_edges],
             "model": self.info.get("name", "derailment-risk"),
             "trained_on": self.info.get("trained_on", "CGA-CMV"),
+            "drivers": [{**d, "effect": round(d["effect"], 3), "z": round(d["z"], 2)} for d in drivers[:top]],
+            "other_effect": round(sum(d["effect"] for d in drivers[top:]), 3),
         }
         return conversation
 
