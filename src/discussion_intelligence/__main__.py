@@ -10,8 +10,9 @@ Without installing (uv):
     uvx --from git+https://github.com/Break-Through-Tech/Market-Research-1B-discussion-intelligence-toolkit discussion-intelligence <thread>
 
 THREAD is a Hacker News story (URL, `hackernews:<id>` or ID) or a JSON file
-holding one standardized Conversation. The command writes `report.md` (to read)
-and `report.json` (the full Report) to `--out`, by default
+holding one standardized Conversation. The command writes `report.md` (to read),
+`report.html` (the same with charts; open it in a browser) and `report.json`
+(the full Report) to `--out`, by default
 `data/local/reports/<thread>/`, which Git ignores: reports quote comments.
 
 Model files are read from `--models DIR`, else the DISCUSSION_INTELLIGENCE_MODELS
@@ -93,6 +94,7 @@ def load_thread(source: str):
 def run(source: str, out: Path | None, no_llm: bool) -> int:
     from .pipeline import analyze
     from .render import to_markdown
+    from .render_html import to_html
 
     thread = load_thread(source)
     stages = [s for s in default_stages() if not (no_llm and s.name in LLM_STAGES)]
@@ -104,11 +106,12 @@ def run(source: str, out: Path | None, no_llm: bool) -> int:
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.md").write_text(to_markdown(report), encoding="utf-8")
     (out / "report.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    (out / "report.html").write_text(to_html(report, thread), encoding="utf-8")
     print(f"{len(report.themes)} themes, {sum(len(t.claims) for t in report.themes)} claims"
           + (f", health {report.health.band}" if report.health else ""))
     for name, reason in report.run.stages_skipped.items():
         print(f"  skipped {name}: {reason}")
-    print(f"Wrote {out / 'report.md'} and report.json")
+    print(f"Wrote {out / 'report.md'}, report.json and report.html")
     return 0
 
 
