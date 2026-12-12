@@ -111,7 +111,8 @@ def check_sklearn_version(name: str) -> None:
         raise ModelFileError(
             f"The {name} model was saved with scikit-learn {required}, but {sklearn.__version__} is "
             f"installed; pickled models can fail or behave differently across versions. "
-            f"Run: pip install scikit-learn=={required} (then restart the Python session)."
+            f"Install that version: pip install scikit-learn=={required} (then restart the Python session), "
+            f"or with uvx add --with scikit-learn=={required}."
         )
 
 
